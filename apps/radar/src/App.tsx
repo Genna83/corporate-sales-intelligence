@@ -18,6 +18,8 @@ export const App: React.FC = () => {
   const {
     accounts,
     snapshots,
+    interactions,
+    addLocalInteraction,
     updateNeedCenterField,
     applySalesiaExtraction,
     createAccountFromSalesiaAndApply,
@@ -32,6 +34,7 @@ export const App: React.FC = () => {
   const [selectedAccountId, setSelectedAccountId] = useState<string>(
     accounts[0]?.id || "acc_1"
   );
+  const [salesiaInitialPrompt, setSalesiaInitialPrompt] = useState<string | null>(null);
   const [isNewAccountOpen, setIsNewAccountOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -62,6 +65,12 @@ export const App: React.FC = () => {
   const handleSelectAccount = (id: string) => {
     setSelectedAccountId(id);
     setActiveTab("account");
+  };
+
+  const handleQuickSalesiaPrompt = (accountId: string, prompt: string) => {
+    setSelectedAccountId(accountId);
+    setSalesiaInitialPrompt(prompt);
+    setActiveTab("salesia");
   };
 
   const handleUpdateNeedCenter = (
@@ -158,6 +167,8 @@ export const App: React.FC = () => {
               selectedAccountId={selectedAccountId}
               onSelectAccount={setSelectedAccountId}
               onUpdateNeedCenter={handleUpdateNeedCenter}
+              interactions={interactions}
+              onQuickSalesiaPrompt={handleQuickSalesiaPrompt}
             />
           )}
           {activeTab === "radar" && (
@@ -171,6 +182,9 @@ export const App: React.FC = () => {
             <SalesiaCopilot
               accounts={filteredAccounts}
               selectedAccountId={selectedAccountId}
+              initialPrompt={salesiaInitialPrompt}
+              onConsumeInitialPrompt={() => setSalesiaInitialPrompt(null)}
+              onLogInteraction={addLocalInteraction}
               onApplyExtraction={applySalesiaExtraction}
               onCreateAndApplyExtraction={createAccountFromSalesiaAndApply}
               onOpenAccount={handleSelectAccount}

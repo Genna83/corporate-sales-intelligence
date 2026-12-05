@@ -9,11 +9,23 @@ import {
   PRESIDIO_ATTUALE
 } from "../engine/constants";
 import { BATTLECARDS } from "../data/battlecards";
-import { Send, Sparkles, Bot, CheckCircle2, ArrowRight, PlusCircle } from "lucide-react";
+import {
+  Send,
+  Sparkles,
+  Bot,
+  CheckCircle2,
+  ArrowRight,
+  PlusCircle,
+  Mic,
+  MicOff
+} from "lucide-react";
 
 interface SalesiaCopilotProps {
   accounts: Account[];
   selectedAccountId: string;
+  initialPrompt?: string | null;
+  onConsumeInitialPrompt?: () => void;
+  onLogInteraction?: (item: any) => void;
   onApplyExtraction?: (
     extraction: any
   ) => Promise<{ ok: boolean; accountId: string; needCenterId: string }>;
@@ -65,6 +77,9 @@ const SUGGESTED_PROMPTS = [
 export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   accounts,
   selectedAccountId,
+  initialPrompt,
+  onConsumeInitialPrompt,
+  onLogInteraction,
   onApplyExtraction,
   onCreateAndApplyExtraction,
   onOpenAccount,
@@ -73,6 +88,7 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [applyingId, setApplyingId] = useState<string | null>(null);
+  const [isListening, setIsListening] = useState(false);
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       id: "welcome",
@@ -81,10 +97,29 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
     }
   ]);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const recognitionRef = useRef<any>(null);
+  const baseInputRef = useRef<string>("");
+  const consumedPromptRef = useRef<string | null>(null);
+
+  const SpeechRecognitionAPI =
+    typeof window !== "undefined"
+      ? (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
+      : null;
+  const speechSupported = Boolean(SpeechRecognitionAPI);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        recognitionRef.current?.stop?.();
+      } catch (_err) {
+        // ignore cleanup errors
+      }
+    };
+  }, []);
 
   const updateMessageExtraction = (
     msgId: string,
@@ -204,6 +239,15 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
     const q = textToSend.trim();
     if (!q || loading) return;
 
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop?.();
+      } catch (_err) {
+        // ignore stop error
+      }
+      setIsListening(false);
+    }
+
     const userMsg: ChatMsg = { id: String(Date.now()), role: "user", text: q };
     setMessages((prev) => [...prev, userMsg]);
     setInput("");
@@ -232,7 +276,7 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
         { id: String(Date.now() + 1), role: "assistant", text: replyText, extraction }
       ]);
 
-      insertSalesiaInteractionToSupabase({
+      const interactionPayload = {
         verbatim_text: q,
         detected_is_verbatim: Boolean(extraction),
         encoded_patch: extraction,
@@ -241,7 +285,11 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
         need_center_id: extraction?.need_center_id || null,
         confidence: extraction?.confidence ?? 1,
         applied: false
-      }).catch(() => {
+      };
+
+      onLogInteraction?.(interactionPayload);
+
+      insertSalesiaInteractionToSupabase(interactionPayload).catch(() => {
         // non-blocking background log
       });
     } catch (err: any) {
@@ -255,6 +303,67 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
       ]);
     } finally {
       setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    if (!initialPrompt) {
+      consumedPromptRef.current = null;
+      return;
+    }
+    if (consumedPromptRef.current === initialPrompt) return;
+    consumedPromptRef.current = initialPrompt;
+    onConsumeInitialPrompt?.();
+    sendMessage(initialPrompt);
+  }, [initialPrompt]);
+
+  const toggleVoiceInput = () => {
+    if (!SpeechRecognitionAPI) return;
+
+    if (isListening) {
+      try {
+        recognitionRef.current?.stop?.();
+      } catch (_err) {
+        // ignore stop error
+      }
+      setIsListening(false);
+      return;
+    }
+
+    try {
+      const recognition = new SpeechRecognitionAPI();
+      recognition.lang = "it-IT";
+      recognition.interimResults = true;
+      recognition.continuous = false;
+      baseInputRef.current = input;
+
+      recognition.onresult = (event: any) => {
+        let transcript = "";
+        for (let i = 0; i < event.results.length; i++) {
+          transcript += event.results[i][0].transcript;
+        }
+        const prefix = baseInputRef.current.trim();
+        const combined = prefix ? `${prefix} ${transcript.trim()}` : transcript.trim();
+        setInput(combined);
+      };
+
+      recognition.onerror = () => {
+        setIsListening(false);
+        recognitionRef.current = null;
+        onNotify?.("Dettatura vocale non disponibile o permessi negati", "error");
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+        recognitionRef.current = null;
+      };
+
+      recognitionRef.current = recognition;
+      recognition.start();
+      setIsListening(true);
+    } catch (_err) {
+      setIsListening(false);
+      onNotify?.("Impossibile avviare il microfono", "error");
     }
   };
 
@@ -527,6 +636,22 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
             placeholder="Chiedi a Salesia o incolla un verbatim..."
             className="flex-1 min-w-0 min-h-[44px] px-3.5 sm:px-4 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 text-xs sm:text-sm text-slate-900 dark:text-white"
           />
+          {speechSupported && (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={toggleVoiceInput}
+              aria-label={isListening ? "Ferma dettatura vocale" : "Detta verbatim vocale"}
+              title={isListening ? "Ferma dettatura vocale" : "Detta verbatim vocale (it-IT)"}
+              className={`min-h-[44px] px-3.5 inline-flex items-center justify-center rounded-xl border text-xs sm:text-sm font-semibold shrink-0 transition-colors disabled:opacity-50 ${
+                isListening
+                  ? "bg-rose-600 hover:bg-rose-700 border-rose-600 text-white animate-pulse"
+                  : "bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200"
+              }`}
+            >
+              {isListening ? <MicOff className="w-4 h-4" /> : <Mic className="w-4 h-4" />}
+            </button>
+          )}
           <button
             type="submit"
             disabled={loading}

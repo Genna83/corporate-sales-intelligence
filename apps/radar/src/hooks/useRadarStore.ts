@@ -30,6 +30,7 @@ import { NeedCenterRow } from "../types/domain";
 export function useRadarStore() {
   const [accounts, setAccounts] = useState<any[]>(() => loadAccounts(DEMO_ACCOUNTS));
   const [snapshots, setSnapshots] = useState<any[]>(() => loadSnapshots());
+  const [interactions, setInteractions] = useState<any[]>([]);
 
   useEffect(() => {
     let mounted = true;
@@ -41,6 +42,9 @@ export function useRadarStore() {
         if (mounted && res?.snapshots?.length) {
           setSnapshots(res.snapshots);
         }
+        if (mounted && Array.isArray(res?.interactions)) {
+          setInteractions(res.interactions);
+        }
       })
       .catch(() => {
         // fallback to localStorage
@@ -48,6 +52,16 @@ export function useRadarStore() {
     return () => {
       mounted = false;
     };
+  }, []);
+
+  const addLocalInteraction = useCallback((item: any) => {
+    if (!item) return;
+    const normalized = {
+      id: item.id || `local_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      created_at: item.created_at || new Date().toISOString(),
+      ...item
+    };
+    setInteractions((prev) => [normalized, ...prev]);
   }, []);
 
   const updateNeedCenterField = useCallback(
@@ -142,17 +156,20 @@ export function useRadarStore() {
         targetNcIdx
       );
 
+      const interactionPayload = {
+        verbatim_text: extraction?.rawText || "",
+        detected_is_verbatim: true,
+        encoded_patch: resolvedExtraction,
+        assistant_reply: extraction?.replyText || "",
+        account_id: targetAcc.id,
+        need_center_id: targetNc.id,
+        confidence: extraction?.confidence ?? 1,
+        applied: true
+      };
+      addLocalInteraction(interactionPayload);
+
       try {
-        await insertSalesiaInteractionToSupabase({
-          verbatim_text: extraction?.rawText || "",
-          detected_is_verbatim: true,
-          encoded_patch: resolvedExtraction,
-          assistant_reply: extraction?.replyText || "",
-          account_id: targetAcc.id,
-          need_center_id: targetNc.id,
-          confidence: extraction?.confidence ?? 1,
-          applied: true
-        });
+        await insertSalesiaInteractionToSupabase(interactionPayload);
       } catch (_err) {
         // silent interaction log failure
       }
@@ -163,7 +180,7 @@ export function useRadarStore() {
         needCenterId: targetNc.id
       };
     },
-    [accounts]
+    [accounts, addLocalInteraction]
   );
 
   const createAccountFromSalesiaAndApply = useCallback(
@@ -202,24 +219,27 @@ export function useRadarStore() {
 
       await upsertAccountsToSupabase([createdWithPatch]);
 
+      const interactionPayload = {
+        verbatim_text: extraction?.rawText || "",
+        detected_is_verbatim: true,
+        encoded_patch: resolvedExtraction,
+        assistant_reply: extraction?.replyText || "",
+        account_id: createdWithPatch.id,
+        need_center_id: targetNc.id,
+        confidence: extraction?.confidence ?? 1,
+        applied: true
+      };
+      addLocalInteraction(interactionPayload);
+
       try {
-        await insertSalesiaInteractionToSupabase({
-          verbatim_text: extraction?.rawText || "",
-          detected_is_verbatim: true,
-          encoded_patch: resolvedExtraction,
-          assistant_reply: extraction?.replyText || "",
-          account_id: createdWithPatch.id,
-          need_center_id: targetNc.id,
-          confidence: extraction?.confidence ?? 1,
-          applied: true
-        });
+        await insertSalesiaInteractionToSupabase(interactionPayload);
       } catch (_err) {
         // silent interaction log failure
       }
 
       return { ok: true, account: createdWithPatch };
     },
-    [accounts]
+    [accounts, addLocalInteraction]
   );
 
   const createAccount = useCallback((formData: any) => {
@@ -263,6 +283,8 @@ export function useRadarStore() {
   return {
     accounts,
     snapshots,
+    interactions,
+    addLocalInteraction,
     updateNeedCenterField,
     applySalesiaExtraction,
     createAccountFromSalesiaAndApply,
