@@ -1,0 +1,32 @@
+name: Apply Supabase SQL Migrations
+
+on:
+  workflow_dispatch:
+
+jobs:
+  migrate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Apply 002 & 003 SQL migrations via Supabase Management API
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          set -e
+          for f in supabase/migrations/002_similarity_archetypes.sql supabase/migrations/003_support_tickets_analytics.sql; do
+            echo "Applying $f..."
+            PAYLOAD=$(jq -Rs '{query: .}' "$f")
+            HTTP_CODE=$(curl -s -o /tmp/resp.json -w "%{http_code}" \
+              -X POST "https://api.supabase.com/v1/projects/joozsepyztpjmibwgyyb/database/query" \
+              -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+              -H "Content-Type: application/json" \
+              -d "$PAYLOAD")
+            echo "HTTP $HTTP_CODE"
+            cat /tmp/resp.json
+            echo ""
+            if [ "$HTTP_CODE" -ge 400 ]; then
+              exit 1
+            fi
+          done
