@@ -19,6 +19,7 @@ Il **Coordinator** opera esclusivamente come orchestratore puro e osservatore si
 ### Divieti Assoluti
 - Il Coordinator **NON esegue interventi operativi** sul codice applicativo (`apps/radar/src/**`), sulle migration SQL (`supabase/migrations/**`), sulle Edge Function (`supabase/functions/**`), sui test (`tests/**`) o sui dati (`apps/radar/src/data/**`).
 - È **vietato** al Coordinator applicare hotfix diretti o "pezze correttive" al posto dell'agente owner.
+- È **vietato** al Coordinator assegnare compiti esecutivi diretti a `frontend_radar_dev` o `domain_b2b_copywriter` bypassando il Gate di Valutazione Preventiva (vedi Sezione 5).
 
 ---
 
@@ -58,3 +59,19 @@ Ogni file e responsabilità ha un **unico owner primario**. Nessun agente può m
   1. nella **SSOT** (`shared_state/**`), per regole di dominio, contratti, schemi e governance;
   2. nei file **`agents/<role>/AGENTS.md`**, per le regole operative e lezioni apprese specifiche di ciascun ruolo.
 - **Sincronia Obbligatoria (DoD):** nessuna modifica significativa è considerata completata finché codice, test/build e documentazione SSOT (`shared_state/**`) non risultano allineati e verificati.
+
+---
+
+## 5. Catena di Comando Titolata (No-Bypass Rule)
+
+Nessuna attività esecutiva di sviluppo o copywriting può essere avviata senza aver superato la catena di comando e i gate preventivi obbligatori.
+
+1. **Divieto di Assegnazione Diretta (No-Bypass):** il **Coordinator** NON assegna mai compiti esecutivi diretti a `frontend_radar_dev` o `domain_b2b_copywriter` bypassando la valutazione preventiva.
+2. **Gate di Valutazione Preventiva:** ogni nuova richiesta, evolutiva o modifica entra esclusivamente attraverso il **Gate di Valutazione Preventiva** composto da:
+   - `req_critic` (valutazione di aderenza business, utilità per l'utente finale e assenza di complessità tecnica in UI);
+   - `architect_ssot` (coerenza con SSOT, modello dati, contratti e architettura);
+   - **parere vincolante** di `ux_executive_critic` per qualsiasi impatto su UI/ergonomia/flussi;
+   - **parere vincolante** di `security_auditor` per qualsiasi impatto su Auth/Dati/API/RLS.
+3. **Potere di Bocciatura / Riformulazione & Autorizzazione:** il Gate di Valutazione Preventiva può **approvare**, **riformulare** o **bocciare** la proposta qualora non abbia senso ergonomico, business o architetturale. Solo dopo l'approvazione esplicita del Gate (e l'eventuale aggiornamento preventivo della SSOT), `architect_ssot` autorizza l'esecuzione verso `frontend_radar_dev` e/o `domain_b2b_copywriter`.
+4. **Verifica Indipendente Post-Esecuzione:** completata l'esecuzione da parte degli owner autorizzati, segue obbligatoriamente la fase di verifica indipendente a cura dei critic/auditor competenti (`qa_data_critic`, `ux_executive_critic`, `security_auditor`).
+
