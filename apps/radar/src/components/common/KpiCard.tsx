@@ -18,11 +18,13 @@ export const KpiCard: React.FC<KpiCardProps> = ({
   accentClass = "text-sky-600 dark:text-sky-400"
 }) => {
   return (
-    <div className="kpi-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-      <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+    <div className="kpi-card min-w-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-4 shadow-sm">
+      <div className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 truncate">
         {title}
       </div>
-      <div className={`mt-1.5 text-2xl font-bold font-mono-num ${accentClass}`}>{value}</div>
+      <div className={`mt-1 sm:mt-1.5 text-xl sm:text-2xl font-bold font-mono-num truncate ${accentClass}`}>
+        {value}
+      </div>
       <div className="mt-1 flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
         {subtitle && <span>{subtitle}</span>}
         {delta && (

@@ -51,6 +51,14 @@ body {
   animation: toastSlideIn 0.2s ease-out forwards;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 /* Print Stylesheet (@media print) */
 @media print {
   @page {
@@ -70,6 +78,7 @@ body {
   .no-print,
   .print\:hidden,
   aside,
+  nav.bottom-nav,
   #global-filter-bar,
   #toast-container,
   #new-account-modal {

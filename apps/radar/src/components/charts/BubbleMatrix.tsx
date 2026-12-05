@@ -20,12 +20,12 @@ export const BubbleMatrix: React.FC<BubbleMatrixProps> = ({ points, onSelectAcco
   const maxR = Math.max(100000, ...points.map((p) => p.r));
 
   return (
-    <div className="chart-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-      <div className="flex items-center justify-between mb-3">
+    <div className="chart-card min-w-0 overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-4 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-          Matrice Relazione vs ACV (dimensione = Potenziale)
+          Matrice Relazione vs ACV <span className="font-normal text-slate-500 dark:text-slate-400">(dim. = Potenziale)</span>
         </h3>
-        <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400">
+        <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-sky-500" /> Sano
           </span>
@@ -35,8 +35,8 @@ export const BubbleMatrix: React.FC<BubbleMatrixProps> = ({ points, onSelectAcco
         </div>
       </div>
 
-      <div className="relative w-full h-64 bg-slate-50 dark:bg-slate-950/60 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
-        <svg viewBox="0 0 400 220" className="w-full h-full">
+      <div className="relative w-full h-56 sm:h-64 bg-slate-50 dark:bg-slate-950/60 rounded-lg border border-slate-200 dark:border-slate-800 overflow-hidden">
+        <svg viewBox="0 0 400 220" preserveAspectRatio="xMidYMid meet" className="w-full h-full">
           {/* Grid lines */}
           <line x1="40" y1="20" x2="40" y2="190" stroke="currentColor" className="text-slate-300 dark:text-slate-700" strokeWidth="1" />
           <line x1="40" y1="190" x2="380" y2="190" stroke="currentColor" className="text-slate-300 dark:text-slate-700" strokeWidth="1" />

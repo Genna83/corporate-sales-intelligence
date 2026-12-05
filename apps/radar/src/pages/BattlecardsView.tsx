@@ -7,16 +7,16 @@ export const BattlecardsView: React.FC = () => {
   const card = (BATTLECARDS as Record<string, any>)[selected];
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap gap-2">
+    <div className="space-y-4 sm:space-y-6">
+      <div className="flex overflow-x-auto no-scrollbar sm:flex-wrap gap-2 pb-1">
         {keys.map((k) => (
           <button
             key={k}
             type="button"
             onClick={() => setSelected(k)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+            className={`shrink-0 min-h-[40px] px-3.5 py-1.5 rounded-xl sm:rounded-lg text-xs font-semibold transition-colors ${
               selected === k
-                ? "bg-sky-600 text-white"
+                ? "bg-sky-600 text-white shadow-sm"
                 : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             }`}
           >
@@ -26,7 +26,7 @@ export const BattlecardsView: React.FC = () => {
       </div>
 
       {card && (
-        <div className="print-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 shadow-sm space-y-5">
+        <div className="print-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-6 shadow-sm space-y-4 sm:space-y-5">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-4">
             <div>
               <h2 className="text-lg font-bold text-slate-900 dark:text-white">

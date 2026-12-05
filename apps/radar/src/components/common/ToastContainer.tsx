@@ -20,7 +20,10 @@ export const ToastContainer: React.FC<ToastContainerProps> = ({ toasts, onDismis
   };
 
   return (
-    <div id="toast-container" className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm no-print">
+    <div
+      id="toast-container"
+      className="fixed bottom-20 lg:bottom-4 right-3 left-3 sm:left-auto sm:right-4 z-50 flex flex-col gap-2 sm:max-w-sm no-print"
+    >
       {toasts.map((t) => (
         <div
           key={t.id}

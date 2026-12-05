@@ -3,13 +3,13 @@ import { useRadarStore } from "./hooks/useRadarStore";
 import { useTheme } from "./hooks/useTheme";
 import { NeedCenterRow } from "./types/domain";
 import { Sidebar, TabId } from "./components/layout/Sidebar";
+import { BottomNav } from "./components/layout/BottomNav";
 import { Header } from "./components/layout/Header";
 import { ExecutiveDashboard } from "./pages/ExecutiveDashboard";
 import { AccountDetail } from "./pages/AccountDetail";
 import { SalesiaCopilot } from "./pages/SalesiaCopilot";
 import { BattlecardsView } from "./pages/BattlecardsView";
 import { AccountModal } from "./components/modals/AccountModal";
-import { SalesiaSettingsModal } from "./components/modals/SalesiaSettingsModal";
 import { ToastContainer, ToastItem } from "./components/common/ToastContainer";
 
 export const App: React.FC = () => {
@@ -29,7 +29,7 @@ export const App: React.FC = () => {
     accounts[0]?.id || "acc_1"
   );
   const [isNewAccountOpen, setIsNewAccountOpen] = useState(false);
-  const [isSalesiaSettingsOpen, setIsSalesiaSettingsOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
   const addToast = useCallback((message: string, type: ToastItem["type"] = "info") => {
@@ -102,16 +102,22 @@ export const App: React.FC = () => {
   };
 
   return (
-    <div id="main-shell" className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div
+      id="main-shell"
+      className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 overflow-x-hidden"
+    >
       <Sidebar
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         onOpenNewAccount={() => setIsNewAccountOpen(true)}
         accountCount={filteredAccounts.length}
+        isMobileOpen={isMobileMenuOpen}
+        onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
         <Header
+          activeTab={activeTab}
           theme={theme}
           onToggleTheme={toggleTheme}
           onSaveSnapshot={handleSaveSnapshot}
@@ -120,9 +126,10 @@ export const App: React.FC = () => {
           kamFilter={kamFilter}
           onKamFilterChange={setKamFilter}
           kamOptions={kamOptions}
+          onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         />
 
-        <main id="main-content" className="flex-1 p-6 overflow-y-auto">
+        <main id="main-content" className="flex-1 p-3.5 sm:p-5 lg:p-6 pb-24 lg:pb-6 overflow-y-auto min-w-0">
           {activeTab === "executive" && (
             <ExecutiveDashboard
               accounts={filteredAccounts}
@@ -142,23 +149,22 @@ export const App: React.FC = () => {
             <SalesiaCopilot
               accounts={filteredAccounts}
               selectedAccountId={selectedAccountId}
-              onOpenSettings={() => setIsSalesiaSettingsOpen(true)}
             />
           )}
           {activeTab === "battlecards" && <BattlecardsView />}
         </main>
       </div>
 
+      <BottomNav
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        accountCount={filteredAccounts.length}
+      />
+
       <AccountModal
         isOpen={isNewAccountOpen}
         onClose={() => setIsNewAccountOpen(false)}
         onCreate={handleCreateAccount}
-      />
-
-      <SalesiaSettingsModal
-        isOpen={isSalesiaSettingsOpen}
-        onClose={() => setIsSalesiaSettingsOpen(false)}
-        onSaved={() => addToast("Configurazione Salesia salvata", "success")}
       />
 
       <ToastContainer

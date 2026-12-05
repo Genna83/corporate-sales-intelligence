@@ -1,7 +1,19 @@
-import React, { useRef } from "react";
-import { Download, Upload, Camera, Sun, Moon, Printer } from "lucide-react";
+import React, { useRef, useState } from "react";
+import {
+  Download,
+  Upload,
+  Camera,
+  Sun,
+  Moon,
+  Printer,
+  Menu,
+  SlidersHorizontal,
+  ChevronUp
+} from "lucide-react";
+import { TabId } from "./Sidebar";
 
 interface HeaderProps {
+  activeTab: TabId;
   theme: "dark" | "light";
   onToggleTheme: () => void;
   onSaveSnapshot: () => void;
@@ -10,9 +22,18 @@ interface HeaderProps {
   kamFilter: string;
   onKamFilterChange: (kam: string) => void;
   kamOptions: string[];
+  onOpenMobileMenu: () => void;
 }
 
+const TAB_TITLES: Record<TabId, string> = {
+  executive: "Executive Radar",
+  account: "Account & Matrice",
+  salesia: "Salesia AI",
+  battlecards: "Battlecards"
+};
+
 export const Header: React.FC<HeaderProps> = ({
+  activeTab,
   theme,
   onToggleTheme,
   onSaveSnapshot,
@@ -20,92 +41,215 @@ export const Header: React.FC<HeaderProps> = ({
   onImportJson,
   kamFilter,
   onKamFilterChange,
-  kamOptions
+  kamOptions,
+  onOpenMobileMenu
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
 
   return (
     <header
       id="global-filter-bar"
-      className="bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-6 py-3 flex flex-wrap items-center justify-between gap-3 no-print"
+      className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 py-2.5 lg:py-3 no-print"
     >
-      <div className="flex items-center gap-3">
-        <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-          Filtro KAM:
-        </label>
-        <select
-          value={kamFilter}
-          onChange={(e) => onKamFilterChange(e.target.value)}
-          className="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-2.5 py-1.5"
-        >
-          <option value="ALL">Tutti i KAM</option>
-          {kamOptions.map((kam) => (
-            <option key={kam} value={kam}>
-              {kam}
-            </option>
-          ))}
-        </select>
+      {/* Top Bar */}
+      <div className="flex items-center justify-between gap-2">
+        {/* Mobile: Hamburger + Compact Title */}
+        <div className="flex items-center gap-2 min-w-0 lg:hidden">
+          <button
+            type="button"
+            onClick={onOpenMobileMenu}
+            aria-label="Apri menu"
+            className="min-h-[44px] min-w-[44px] -ml-1.5 flex items-center justify-center rounded-xl text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors shrink-0"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+          <div className="min-w-0">
+            <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              {TAB_TITLES[activeTab]}
+            </div>
+            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+              {kamFilter === "ALL" ? "Tutti i KAM" : `KAM: ${kamFilter}`}
+            </div>
+          </div>
+        </div>
+
+        {/* Desktop: KAM Filter */}
+        <div className="hidden lg:flex items-center gap-3">
+          <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Filtro KAM:
+          </label>
+          <select
+            value={kamFilter}
+            onChange={(e) => onKamFilterChange(e.target.value)}
+            className="text-xs rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-2.5 py-1.5"
+          >
+            <option value="ALL">Tutti i KAM</option>
+            {kamOptions.map((kam) => (
+              <option key={kam} value={kam}>
+                {kam}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Right Actions */}
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Desktop full action buttons */}
+          <div className="hidden lg:flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onSaveSnapshot}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+            >
+              <Camera className="w-3.5 h-3.5" />
+              Salva Snapshot
+            </button>
+
+            <button
+              type="button"
+              onClick={onExportJson}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export JSON
+            </button>
+
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Upload className="w-3.5 h-3.5" />
+              Import JSON
+            </button>
+
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              title="Stampa / PDF"
+            >
+              <Printer className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {/* Mobile: Expandable Filter & Tools Toggle */}
+          <button
+            type="button"
+            onClick={() => setMobileToolsOpen((prev) => !prev)}
+            aria-expanded={mobileToolsOpen}
+            aria-label="Filtri e azioni"
+            className={`lg:hidden min-h-[44px] px-3 inline-flex items-center gap-1.5 rounded-xl border text-xs font-semibold transition-colors ${
+              mobileToolsOpen || kamFilter !== "ALL"
+                ? "border-sky-500/50 bg-sky-50 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400"
+                : "border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+            }`}
+          >
+            {mobileToolsOpen ? (
+              <ChevronUp className="w-4 h-4" />
+            ) : (
+              <SlidersHorizontal className="w-4 h-4" />
+            )}
+            <span>Filtri</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            className="min-h-[44px] min-w-[44px] lg:min-h-0 lg:min-w-0 lg:p-1.5 inline-flex items-center justify-center rounded-xl lg:rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            title="Cambia Tema"
+            aria-label="Cambia Tema"
+          >
+            {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+        </div>
       </div>
 
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={onSaveSnapshot}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
-        >
-          <Camera className="w-3.5 h-3.5" />
-          Salva Snapshot
-        </button>
+      {/* Mobile Expandable Filter & Actions Drawer */}
+      {mobileToolsOpen && (
+        <div className="lg:hidden mt-3 pt-3 border-t border-slate-200 dark:border-slate-800 space-y-3">
+          <div>
+            <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1.5">
+              Filtro KAM
+            </label>
+            <select
+              value={kamFilter}
+              onChange={(e) => onKamFilterChange(e.target.value)}
+              className="w-full min-h-[44px] text-sm rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-800 dark:text-slate-200 px-3"
+            >
+              <option value="ALL">Tutti i KAM</option>
+              {kamOptions.map((kam) => (
+                <option key={kam} value={kam}>
+                  {kam}
+                </option>
+              ))}
+            </select>
+          </div>
 
-        <button
-          type="button"
-          onClick={onExportJson}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-        >
-          <Download className="w-3.5 h-3.5" />
-          Export JSON
-        </button>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                onSaveSnapshot();
+                setMobileToolsOpen(false);
+              }}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white transition-colors"
+            >
+              <Camera className="w-4 h-4" />
+              Snapshot
+            </button>
 
-        <button
-          type="button"
-          onClick={() => fileInputRef.current?.click()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-        >
-          <Upload className="w-3.5 h-3.5" />
-          Import JSON
-        </button>
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".json,application/json"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) {
-              onImportJson(file);
-              e.target.value = "";
-            }
-          }}
-        />
+            <button
+              type="button"
+              onClick={() => {
+                onExportJson();
+                setMobileToolsOpen(false);
+              }}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Download className="w-4 h-4" />
+              Export JSON
+            </button>
 
-        <button
-          type="button"
-          onClick={() => window.print()}
-          className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          title="Stampa / PDF"
-        >
-          <Printer className="w-3.5 h-3.5" />
-        </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Upload className="w-4 h-4" />
+              Import JSON
+            </button>
 
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="inline-flex items-center justify-center p-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-          title="Cambia Tema"
-        >
-          {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-        </button>
-      </div>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileToolsOpen(false);
+                window.print();
+              }}
+              className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3 rounded-xl text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            >
+              <Printer className="w-4 h-4" />
+              Stampa / PDF
+            </button>
+          </div>
+        </div>
+      )}
+
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".json,application/json"
+        className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (file) {
+            onImportJson(file);
+            e.target.value = "";
+            setMobileToolsOpen(false);
+          }
+        }}
+      />
     </header>
   );
 };

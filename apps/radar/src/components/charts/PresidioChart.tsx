@@ -21,15 +21,15 @@ export const PresidioChart: React.FC<PresidioChartProps> = ({ labels, series }) 
   ] as const;
 
   return (
-    <div className="chart-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+    <div className="chart-card min-w-0 overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-4 shadow-sm">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
         <h3 className="text-sm font-bold text-slate-900 dark:text-white">
           Distribuzione Presidi per Centro di Bisogno
         </h3>
-        <div className="flex flex-wrap gap-3 text-[11px] text-slate-600 dark:text-slate-400">
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5 text-[11px] text-slate-600 dark:text-slate-400">
           {legend.map((l) => (
             <span key={l.key} className="inline-flex items-center gap-1.5">
-              <span className={`w-2.5 h-2.5 rounded-sm ${l.color}`} />
+              <span className={`w-2.5 h-2.5 rounded-sm shrink-0 ${l.color}`} />
               {l.label}
             </span>
           ))}
