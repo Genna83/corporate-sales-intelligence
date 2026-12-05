@@ -1,23 +1,48 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Account } from "../types/domain";
 import { processSalesiaMessage } from "../engine/salesia";
+import { insertSalesiaInteractionToSupabase } from "../engine/supabaseClient";
+import {
+  NEED_CENTER_NAMES,
+  ANCORAGGI,
+  STATO_NEED,
+  PRESIDIO_ATTUALE
+} from "../engine/constants";
 import { BATTLECARDS } from "../data/battlecards";
-import { Send, Sparkles, Bot } from "lucide-react";
+import { Send, Sparkles, Bot, CheckCircle2, ArrowRight, PlusCircle } from "lucide-react";
 
 interface SalesiaCopilotProps {
   accounts: Account[];
   selectedAccountId: string;
+  onApplyExtraction?: (
+    extraction: any
+  ) => Promise<{ ok: boolean; accountId: string; needCenterId: string }>;
+  onCreateAndApplyExtraction?: (
+    extraction: any
+  ) => Promise<{ ok: boolean; account: any }>;
+  onOpenAccount?: (accountId: string) => void;
+  onNotify?: (message: string, type?: "success" | "error" | "info") => void;
 }
 
 interface VerbatimExtraction {
+  isNewAccountCandidate?: boolean;
+  account_id?: string | null;
   account_name?: string | null;
   proposedAccountName?: string | null;
+  need_center_id?: string | null;
   need_center_name?: string | null;
   ancoraggio?: string | null;
   qualitaPivot?: string | null;
+  statoNeed?: string | null;
+  painSpecifico?: string | null;
   presidioAttuale?: string | null;
+  barrieraLeva?: string | null;
+  tipoMossa?: string | null;
   prossimaAzione?: string | null;
   dataScadenzaAzione?: string | null;
+  confidence?: number;
+  rawText?: string;
+  replyText?: string;
 }
 
 interface ChatMsg {
@@ -25,6 +50,8 @@ interface ChatMsg {
   role: "user" | "assistant";
   text: string;
   extraction?: VerbatimExtraction | null;
+  applied?: boolean;
+  appliedAccountId?: string | null;
 }
 
 const SUGGESTED_PROMPTS = [
@@ -37,10 +64,15 @@ const SUGGESTED_PROMPTS = [
 
 export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   accounts,
-  selectedAccountId
+  selectedAccountId,
+  onApplyExtraction,
+  onCreateAndApplyExtraction,
+  onOpenAccount,
+  onNotify
 }) => {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
+  const [applyingId, setApplyingId] = useState<string | null>(null);
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       id: "welcome",
@@ -53,6 +85,120 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, loading]);
+
+  const updateMessageExtraction = (
+    msgId: string,
+    patch: Partial<VerbatimExtraction>
+  ) => {
+    setMessages((prev) =>
+      prev.map((m) => {
+        if (m.id !== msgId || !m.extraction) return m;
+        return {
+          ...m,
+          extraction: {
+            ...m.extraction,
+            ...patch
+          }
+        };
+      })
+    );
+  };
+
+  const handleAccountSelectChange = (msgId: string, ext: VerbatimExtraction, val: string) => {
+    if (val === "__NEW__") {
+      updateMessageExtraction(msgId, {
+        account_id: null,
+        account_name: null,
+        need_center_id: null,
+        isNewAccountCandidate: true
+      });
+      return;
+    }
+    const acc = accounts.find((a) => a.id === val);
+    if (!acc) return;
+    const nc =
+      (acc.needCenters || []).find((n) => n.name === ext.need_center_name) ||
+      (acc.needCenters || [])[0];
+    updateMessageExtraction(msgId, {
+      account_id: acc.id,
+      account_name: acc.accountName,
+      need_center_id: nc ? nc.id : null,
+      need_center_name: nc ? nc.name : ext.need_center_name || NEED_CENTER_NAMES[0],
+      isNewAccountCandidate: false
+    });
+  };
+
+  const handleNeedCenterSelectChange = (
+    msgId: string,
+    ext: VerbatimExtraction,
+    ncName: string
+  ) => {
+    const acc = ext.account_id ? accounts.find((a) => a.id === ext.account_id) : null;
+    const nc = acc ? (acc.needCenters || []).find((n) => n.name === ncName) : null;
+    updateMessageExtraction(msgId, {
+      need_center_name: ncName,
+      need_center_id: nc ? nc.id : ext.need_center_id || null
+    });
+  };
+
+  const handleApply = async (msg: ChatMsg) => {
+    if (!msg.extraction || !onApplyExtraction || applyingId) return;
+    setApplyingId(msg.id);
+    try {
+      const res = await onApplyExtraction(msg.extraction);
+      if (res?.ok) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msg.id
+              ? { ...m, applied: true, appliedAccountId: res.accountId }
+              : m
+          )
+        );
+        onNotify?.("Estrazione applicata su Matrice & Supabase", "success");
+      } else {
+        onNotify?.("Impossibile applicare l'estrazione: verifica Account e Centro di Bisogno", "error");
+      }
+    } catch (err: any) {
+      onNotify?.(`Errore salvataggio: ${err?.message || "sconosciuto"}`, "error");
+    } finally {
+      setApplyingId(null);
+    }
+  };
+
+  const handleCreateAndApply = async (msg: ChatMsg) => {
+    if (!msg.extraction || !onCreateAndApplyExtraction || applyingId) return;
+    setApplyingId(msg.id);
+    try {
+      const res = await onCreateAndApplyExtraction(msg.extraction);
+      if (res?.ok && res.account) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === msg.id
+              ? {
+                  ...m,
+                  applied: true,
+                  appliedAccountId: res.account.id,
+                  extraction: m.extraction
+                    ? {
+                        ...m.extraction,
+                        account_id: res.account.id,
+                        account_name: res.account.accountName
+                      }
+                    : m.extraction
+                }
+              : m
+          )
+        );
+        onNotify?.(`Account "${res.account.accountName}" creato e aggiornato su Supabase`, "success");
+      } else {
+        onNotify?.("Errore durante la creazione dell'account", "error");
+      }
+    } catch (err: any) {
+      onNotify?.(`Errore creazione account: ${err?.message || "sconosciuto"}`, "error");
+    } finally {
+      setApplyingId(null);
+    }
+  };
 
   const sendMessage = async (textToSend: string) => {
     const q = textToSend.trim();
@@ -77,12 +223,27 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
           ? res
           : res?.reply || res?.answer || res?.text || JSON.stringify(res);
       const extraction: VerbatimExtraction | null =
-        res?.intent === "verbatim" && res?.extraction ? res.extraction : null;
+        res?.intent === "verbatim" && res?.extraction
+          ? { ...res.extraction, rawText: q, replyText }
+          : null;
 
       setMessages((prev) => [
         ...prev,
         { id: String(Date.now() + 1), role: "assistant", text: replyText, extraction }
       ]);
+
+      insertSalesiaInteractionToSupabase({
+        verbatim_text: q,
+        detected_is_verbatim: Boolean(extraction),
+        encoded_patch: extraction,
+        assistant_reply: replyText,
+        account_id: extraction?.account_id || selectedAccountId || null,
+        need_center_id: extraction?.need_center_id || null,
+        confidence: extraction?.confidence ?? 1,
+        applied: false
+      }).catch(() => {
+        // non-blocking background log
+      });
     } catch (err: any) {
       setMessages((prev) => [
         ...prev,
@@ -121,88 +282,221 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
 
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3.5">
-        {messages.map((m) => (
-          <div
-            key={m.id}
-            className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
-          >
-            <div
-              className={`max-w-[88%] sm:max-w-2xl rounded-2xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-[13px] whitespace-pre-wrap leading-relaxed ${
-                m.role === "user"
-                  ? "bg-sky-600 text-white rounded-br-sm"
-                  : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-bl-sm"
-              }`}
-            >
-              {m.text}
-            </div>
+        {messages.map((m) => {
+          const ext = m.extraction;
+          const targetAccountId = m.appliedAccountId || ext?.account_id || "";
+          const isApplying = applyingId === m.id;
 
-            {m.extraction && (
-              <div className="mt-2 w-full max-w-[92%] sm:max-w-xl bg-slate-50 dark:bg-slate-950/70 border border-sky-200 dark:border-sky-900/60 rounded-xl p-3.5 text-xs space-y-2">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
-                  <Sparkles className="w-3.5 h-3.5" />
-                  Estrazione Verbatim
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(m.extraction.account_name || m.extraction.proposedAccountName) && (
-                    <div>
-                      <span className="text-[10px] uppercase text-slate-400 block">Account</span>
-                      <span className="font-semibold text-slate-900 dark:text-white">
-                        {m.extraction.account_name || m.extraction.proposedAccountName}
-                      </span>
-                    </div>
-                  )}
-                  {m.extraction.need_center_name && (
-                    <div>
-                      <span className="text-[10px] uppercase text-slate-400 block">
-                        Centro di Bisogno
-                      </span>
-                      <span className="font-semibold text-slate-900 dark:text-white">
-                        {m.extraction.need_center_name}
-                      </span>
-                    </div>
-                  )}
-                  {m.extraction.ancoraggio && (
-                    <div>
-                      <span className="text-[10px] uppercase text-slate-400 block">Ancoraggio</span>
-                      <span className="text-slate-700 dark:text-slate-200">
-                        {m.extraction.ancoraggio}
-                      </span>
-                    </div>
-                  )}
-                  {m.extraction.qualitaPivot && (
-                    <div>
-                      <span className="text-[10px] uppercase text-slate-400 block">Pivot</span>
-                      <span className="text-slate-700 dark:text-slate-200">
-                        {m.extraction.qualitaPivot}
-                      </span>
-                    </div>
-                  )}
-                  {m.extraction.presidioAttuale && (
-                    <div>
-                      <span className="text-[10px] uppercase text-slate-400 block">Presidio</span>
-                      <span className="text-slate-700 dark:text-slate-200">
-                        {m.extraction.presidioAttuale}
-                      </span>
-                    </div>
-                  )}
-                  {m.extraction.prossimaAzione && (
-                    <div className="sm:col-span-2">
-                      <span className="text-[10px] uppercase text-slate-400 block">
-                        Prossima Azione
-                      </span>
-                      <span className="text-slate-700 dark:text-slate-200">
-                        {m.extraction.prossimaAzione}
-                        {m.extraction.dataScadenzaAzione
-                          ? ` (${m.extraction.dataScadenzaAzione})`
-                          : ""}
-                      </span>
-                    </div>
-                  )}
-                </div>
+          return (
+            <div
+              key={m.id}
+              className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
+            >
+              <div
+                className={`max-w-[88%] sm:max-w-2xl rounded-2xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-[13px] whitespace-pre-wrap leading-relaxed ${
+                  m.role === "user"
+                    ? "bg-sky-600 text-white rounded-br-sm"
+                    : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-bl-sm"
+                }`}
+              >
+                {m.text}
               </div>
-            )}
-          </div>
-        ))}
+
+              {ext && (
+                <div className="mt-2 w-full max-w-[95%] sm:max-w-xl bg-slate-50 dark:bg-slate-950/70 border border-sky-200 dark:border-sky-900/60 rounded-xl p-3.5 text-xs space-y-3">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      Estrazione Verbatim
+                    </div>
+                    {m.applied && (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        ✓ Applicato su Matrice &amp; Supabase
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="text-[10px] uppercase text-slate-400 block mb-1">
+                        Account
+                      </label>
+                      <select
+                        disabled={m.applied || isApplying}
+                        value={ext.account_id || (ext.proposedAccountName ? "__NEW__" : "")}
+                        onChange={(e) => handleAccountSelectChange(m.id, ext, e.target.value)}
+                        className="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs disabled:opacity-60"
+                      >
+                        {!ext.account_id && !ext.proposedAccountName && (
+                          <option value="">— Seleziona Account —</option>
+                        )}
+                        {(ext.isNewAccountCandidate || ext.proposedAccountName) && (
+                          <option value="__NEW__">
+                            + Nuovo: {ext.proposedAccountName || "Nuovo Account"}
+                          </option>
+                        )}
+                        {accounts.map((acc) => (
+                          <option key={acc.id} value={acc.id}>
+                            {acc.accountName}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] uppercase text-slate-400 block mb-1">
+                        Centro di Bisogno
+                      </label>
+                      <select
+                        disabled={m.applied || isApplying}
+                        value={ext.need_center_name || NEED_CENTER_NAMES[0]}
+                        onChange={(e) => handleNeedCenterSelectChange(m.id, ext, e.target.value)}
+                        className="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs disabled:opacity-60"
+                      >
+                        {NEED_CENTER_NAMES.map((nc) => (
+                          <option key={nc} value={nc}>
+                            {nc}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] uppercase text-slate-400 block mb-1">
+                        Ancoraggio
+                      </label>
+                      <select
+                        disabled={m.applied || isApplying}
+                        value={ext.ancoraggio || ""}
+                        onChange={(e) =>
+                          updateMessageExtraction(m.id, {
+                            ancoraggio: e.target.value || null
+                          })
+                        }
+                        className="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs disabled:opacity-60"
+                      >
+                        <option value="">— Invariato —</option>
+                        {ANCORAGGI.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] uppercase text-slate-400 block mb-1">
+                        Stato Need
+                      </label>
+                      <select
+                        disabled={m.applied || isApplying}
+                        value={ext.statoNeed || ""}
+                        onChange={(e) =>
+                          updateMessageExtraction(m.id, {
+                            statoNeed: e.target.value || null
+                          })
+                        }
+                        className="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs disabled:opacity-60"
+                      >
+                        <option value="">— Invariato —</option>
+                        {STATO_NEED.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] uppercase text-slate-400 block mb-1">
+                        Presidio
+                      </label>
+                      <select
+                        disabled={m.applied || isApplying}
+                        value={ext.presidioAttuale || ""}
+                        onChange={(e) =>
+                          updateMessageExtraction(m.id, {
+                            presidioAttuale: e.target.value || null
+                          })
+                        }
+                        className="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs disabled:opacity-60"
+                      >
+                        <option value="">— Invariato —</option>
+                        {PRESIDIO_ATTUALE.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="text-[10px] uppercase text-slate-400 block mb-1">
+                        Prossima Azione
+                      </label>
+                      <input
+                        type="text"
+                        disabled={m.applied || isApplying}
+                        value={ext.prossimaAzione || ""}
+                        onChange={(e) =>
+                          updateMessageExtraction(m.id, {
+                            prossimaAzione: e.target.value
+                          })
+                        }
+                        placeholder="Descrivi prossima azione..."
+                        className="w-full min-h-[36px] px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-900 dark:text-white text-xs disabled:opacity-60"
+                      />
+                    </div>
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="pt-1 flex flex-wrap items-center gap-2">
+                    {!m.applied && ext.account_id && onApplyExtraction && (
+                      <button
+                        type="button"
+                        disabled={isApplying}
+                        onClick={() => handleApply(m)}
+                        className="min-h-[40px] px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        <CheckCircle2 className="w-4 h-4" />
+                        {isApplying ? "Salvataggio..." : "Applica su Matrice & Supabase"}
+                      </button>
+                    )}
+
+                    {!m.applied &&
+                      !ext.account_id &&
+                      ext.proposedAccountName &&
+                      onCreateAndApplyExtraction && (
+                        <button
+                          type="button"
+                          disabled={isApplying}
+                          onClick={() => handleCreateAndApply(m)}
+                          className="min-h-[40px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                        >
+                          <PlusCircle className="w-4 h-4" />
+                          {isApplying
+                            ? "Creazione..."
+                            : `+ Crea "${ext.proposedAccountName}" e Applica`}
+                        </button>
+                      )}
+
+                    {targetAccountId && onOpenAccount && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenAccount(targetAccountId)}
+                        className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
+                      >
+                        Apri Scheda
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+            </div>
+          );
+        })}
         {loading && (
           <div className="text-xs text-slate-400 italic px-1">Salesia sta elaborando...</div>
         )}

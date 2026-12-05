@@ -17,6 +17,8 @@ export const App: React.FC = () => {
     accounts,
     snapshots,
     updateNeedCenterField,
+    applySalesiaExtraction,
+    createAccountFromSalesiaAndApply,
     createAccount,
     saveSnapshot,
     exportPortfolioJson,
@@ -149,6 +151,10 @@ export const App: React.FC = () => {
             <SalesiaCopilot
               accounts={filteredAccounts}
               selectedAccountId={selectedAccountId}
+              onApplyExtraction={applySalesiaExtraction}
+              onCreateAndApplyExtraction={createAccountFromSalesiaAndApply}
+              onOpenAccount={handleSelectAccount}
+              onNotify={addToast}
             />
           )}
           {activeTab === "battlecards" && <BattlecardsView />}
