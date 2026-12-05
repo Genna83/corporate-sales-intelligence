@@ -90,6 +90,7 @@ L'obiettivo è trasformare la gestione commerciale da **reattiva e frammentata**
 | Percorso | Stato | Scopo |
 | :--- | :--- | :--- |
 | `shared_state/00_MASTER_SPEC.md` | `done` | Documento maestro (v2.0.0 / App v3.0): visione, stack, persistenza, invarianti e DoD |
+| `shared_state/GOVERNANCE.md` | `done` | Governance ufficiale del sistema multi-agente: ruolo Coordinator, Zero Pezze Correttive, Ownership Map e Documentazione Sacra |
 | `shared_state/schemas/ticket_schema.json` | `done` | JSON Schema per i ticket di coordinamento nelle inbox degli agenti |
 | `shared_state/schemas/account_schema.json` | `done` | JSON Schema formale di `Account`, `NeedCenter`, `Battlecard` ed enum ammessi |
 | `shared_state/rules/kpi_formulas.md` | `done` | Formule deterministiche, rounding, edge-case e fallback per KPI, SoW, relScore e grafici |
