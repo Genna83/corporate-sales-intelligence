@@ -1,0 +1,65 @@
+{
+  "version": "1.1",
+  "project": "Cerved Account Intelligence & Whitespace Radar",
+  "app_version": "2.7",
+  "ssot_version": "1.1.0",
+  "nodes": [
+    {
+      "id": "WBS-11",
+      "title": "Aggiornamento SSOT v1.1.0 (KPI v2.7, Snapshot, Import JSON, UI Contract)",
+      "owner": "architect_ssot",
+      "depends_on": [],
+      "status": "done",
+      "outputs": [
+        "shared_state/wbs/WBS_v1.1.json",
+        "shared_state/00_MASTER_SPEC.md",
+        "shared_state/rules/kpi_formulas.md",
+        "shared_state/ui/ui_contract.md"
+      ]
+    },
+    {
+      "id": "WBS-12",
+      "title": "Implementazione Engine & UI v2.7 (Churn Account/Linea, Whitespace residuo, Snapshot, Import JSON, Badge Scadenza)",
+      "owner": "frontend_radar_dev",
+      "depends_on": ["WBS-11"],
+      "status": "done",
+      "outputs": [
+        "apps/radar/src/engine/",
+        "apps/radar/src/ui/",
+        "apps/radar/dist/index.html"
+      ]
+    },
+    {
+      "id": "WBS-13",
+      "title": "Test deterministici v2.7 (KPI v2.7, Snapshot, Import JSON, daysToRenewal)",
+      "owner": "qa_data_critic",
+      "depends_on": ["WBS-12"],
+      "status": "done",
+      "outputs": [
+        "tests/",
+        "agents/qa_data_critic/output/"
+      ]
+    },
+    {
+      "id": "WBS-14",
+      "title": "Audit UX Executive v2.7 in browser (Card 2, Delta Snapshot, Import JSON, Tab 3)",
+      "owner": "ux_executive_critic",
+      "depends_on": ["WBS-12"],
+      "status": "done",
+      "outputs": [
+        "agents/ux_executive_critic/output/"
+      ]
+    },
+    {
+      "id": "WBS-15",
+      "title": "Chiusura release v1.1 / App v2.7",
+      "owner": "qa_data_critic",
+      "depends_on": ["WBS-13", "WBS-14"],
+      "status": "done",
+      "outputs": [
+        "apps/radar/dist/index.html",
+        "shared_state/board.md"
+      ]
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+.git
+.gitignore
+agents
+tests
+docs
+shared_state
+supabase
+*.md
+*.py

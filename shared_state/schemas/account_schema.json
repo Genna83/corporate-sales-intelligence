@@ -1,0 +1,296 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://cerved.local/schemas/account_schema.json",
+  "title": "Cerved Account Intelligence & Whitespace Radar — Data Schema v1.0.0",
+  "description": "Single Source of Truth JSON Schema per Account, NeedCenter, Battlecard ed Export JSON (App v2.6).",
+  "type": "object",
+  "properties": {
+    "accounts": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/Account" }
+    },
+    "battlecards": {
+      "type": "object",
+      "additionalProperties": { "$ref": "#/$defs/Battlecard" }
+    }
+  },
+  "$defs": {
+    "KamOwner": {
+      "type": "string",
+      "enum": [
+        "Marco Rossi",
+        "Laura Bianchi",
+        "Giuseppe Verdi"
+      ]
+    },
+    "ClusterAteco": {
+      "type": "string",
+      "enum": [
+        "Manifattura Export",
+        "Chimico-Farmaceutico",
+        "Agroalimentare GDO",
+        "Logistica & Trasporti",
+        "Costruzioni & Real Estate",
+        "Servizi & Tech B2B"
+      ]
+    },
+    "PanierType": {
+      "type": "string",
+      "enum": [
+        "Top 10 Revenue",
+        "Scadenza < 6 Mesi",
+        "Sleeping Giant"
+      ]
+    },
+    "NeedCenterName": {
+      "type": "string",
+      "enum": [
+        "1. Credit & Risk",
+        "2. Sales & Marketing Growth",
+        "3. Compliance & AML",
+        "4. ESG & Filiera",
+        "5. Debt Collection & NPL",
+        "6. Finanza Agevolata"
+      ]
+    },
+    "SystemTrigger": {
+      "type": "string",
+      "enum": [
+        "🔥 ALTO POTENZIALE (Alert Cerved)",
+        "⚪ Standard"
+      ]
+    },
+    "Ancoraggio": {
+      "type": "string",
+      "enum": [
+        "L1 Attivo (C-Level)",
+        "L2 Attivo (Decision Maker)",
+        "Solo L3 - Inesplorato sopra",
+        "Solo L3 - Bloccati dal contatto",
+        "Vuoto - Inesplorato",
+        "Vuoto - Rifiuto Diretto"
+      ]
+    },
+    "QualitaPivot": {
+      "type": "string",
+      "enum": [
+        "⭐ Sponsor / Pivot",
+        "Neutrale / Ricettivo",
+        "Transazionale / Freddo",
+        "Ostile / Sponsor Competitor",
+        "N/A"
+      ]
+    },
+    "StatoNeed": {
+      "type": "string",
+      "enum": [
+        "1. Progetto Aperto / Urgenza",
+        "2. Pain Latente",
+        "3. Need Assente",
+        "4. Ignoto"
+      ]
+    },
+    "PresidioAttuale": {
+      "type": "string",
+      "enum": [
+        "Cerved - Avanzato",
+        "Cerved - Base/Parziale",
+        "Competitor",
+        "In-House / Excel",
+        "Scoperto",
+        "Ignoto"
+      ]
+    },
+    "TipoMossa": {
+      "type": "string",
+      "enum": [
+        "🛡️ DIFESA (Salita a L1/L2)",
+        "📈 UPSELLING (Upgrade/API)",
+        "🌉 CROSS-SELLING (Warm Intro da Pivot)",
+        "⚔️ DISPLACEMENT (Attacco Competitor)",
+        "⏸️ In Pausa / Non prioritario"
+      ]
+    },
+    "NeedCenter": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "name",
+        "systemTrigger",
+        "systemTriggerReason",
+        "ancoraggio",
+        "qualitaPivot",
+        "statoNeed",
+        "painSpecifico",
+        "presidioAttuale",
+        "barrieraLeva",
+        "tipoMossa",
+        "prossimaAzione",
+        "dataScadenzaAzione",
+        "completata"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "$ref": "#/$defs/NeedCenterName"
+        },
+        "systemTrigger": {
+          "$ref": "#/$defs/SystemTrigger"
+        },
+        "systemTriggerReason": {
+          "type": "string"
+        },
+        "ancoraggio": {
+          "$ref": "#/$defs/Ancoraggio"
+        },
+        "qualitaPivot": {
+          "$ref": "#/$defs/QualitaPivot"
+        },
+        "statoNeed": {
+          "$ref": "#/$defs/StatoNeed"
+        },
+        "painSpecifico": {
+          "type": "string"
+        },
+        "presidioAttuale": {
+          "$ref": "#/$defs/PresidioAttuale"
+        },
+        "barrieraLeva": {
+          "type": "string"
+        },
+        "tipoMossa": {
+          "$ref": "#/$defs/TipoMossa"
+        },
+        "prossimaAzione": {
+          "type": "string"
+        },
+        "dataScadenzaAzione": {
+          "type": "string",
+          "pattern": "^(\\d{4}-\\d{2}-\\d{2})?$"
+        },
+        "completata": {
+          "type": "boolean"
+        }
+      }
+    },
+    "Account": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "accountName",
+        "piva",
+        "kamOwner",
+        "clusterAteco",
+        "panierType",
+        "fatturatoAzienda",
+        "fatturatoNum",
+        "acvCervedAttuale",
+        "potenzialeStimatoCerved",
+        "dataScadenzaContratto",
+        "citta",
+        "dipendenti",
+        "noteStrategiche",
+        "needCenters"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^acc_[a-zA-Z0-9_-]+$"
+        },
+        "accountName": {
+          "type": "string",
+          "minLength": 1
+        },
+        "piva": {
+          "type": "string",
+          "pattern": "^IT[0-9]{11}$"
+        },
+        "kamOwner": {
+          "$ref": "#/$defs/KamOwner"
+        },
+        "clusterAteco": {
+          "$ref": "#/$defs/ClusterAteco"
+        },
+        "panierType": {
+          "$ref": "#/$defs/PanierType"
+        },
+        "fatturatoAzienda": {
+          "type": "string",
+          "minLength": 1
+        },
+        "fatturatoNum": {
+          "type": "number",
+          "minimum": 0
+        },
+        "acvCervedAttuale": {
+          "type": "number",
+          "minimum": 0
+        },
+        "potenzialeStimatoCerved": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "dataScadenzaContratto": {
+          "type": "string",
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "citta": {
+          "type": "string",
+          "minLength": 1
+        },
+        "dipendenti": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "noteStrategiche": {
+          "type": "string"
+        },
+        "needCenters": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": {
+            "$ref": "#/$defs/NeedCenter"
+          }
+        }
+      }
+    },
+    "Battlecard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "clusterAteco",
+        "decisoreTipico",
+        "sowBenchmark",
+        "painDominante",
+        "scriptValidato"
+      ],
+      "properties": {
+        "clusterAteco": {
+          "$ref": "#/$defs/ClusterAteco"
+        },
+        "decisoreTipico": {
+          "type": "string",
+          "minLength": 1
+        },
+        "sowBenchmark": {
+          "type": "string",
+          "minLength": 1
+        },
+        "painDominante": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scriptValidato": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

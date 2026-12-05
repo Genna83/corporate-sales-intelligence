@@ -1,0 +1,117 @@
+{
+  "version": "1.0",
+  "project": "Cerved Account Intelligence & Whitespace Radar",
+  "app_version": "2.6",
+  "nodes": [
+    {
+      "id": "WBS-01",
+      "title": "Migrazione docs e bootstrap SSOT",
+      "owner": "architect_ssot",
+      "depends_on": [],
+      "status": "done",
+      "outputs": [
+        "shared_state/00_MASTER_SPEC.md",
+        "shared_state/schemas/ticket_schema.json",
+        "shared_state/board.md"
+      ]
+    },
+    {
+      "id": "WBS-02",
+      "title": "Contratti dati, formule KPI e regole diagnosi",
+      "owner": "architect_ssot",
+      "depends_on": ["WBS-01"],
+      "status": "done",
+      "outputs": [
+        "shared_state/schemas/account_schema.json",
+        "shared_state/rules/kpi_formulas.md",
+        "shared_state/rules/diagnosis_rules.md"
+      ]
+    },
+    {
+      "id": "WBS-03",
+      "title": "Contratto UI/UX e script qa_audit.py",
+      "owner": "architect_ssot",
+      "depends_on": ["WBS-01"],
+      "status": "done",
+      "outputs": [
+        "shared_state/ui/ui_contract.md",
+        "shared_state/qa_audit.py"
+      ]
+    },
+    {
+      "id": "WBS-04",
+      "title": "Dataset demo 8 account e 6 Sector Battlecard",
+      "owner": "domain_b2b_copywriter",
+      "depends_on": ["WBS-02"],
+      "status": "done",
+      "outputs": [
+        "agents/domain_b2b_copywriter/output/",
+        "apps/radar/src/data/"
+      ]
+    },
+    {
+      "id": "WBS-05",
+      "title": "Core Engine JS (state, KPI, diagnosi, advisor)",
+      "owner": "frontend_radar_dev",
+      "depends_on": ["WBS-02", "WBS-04"],
+      "status": "done",
+      "outputs": [
+        "apps/radar/src/engine/"
+      ]
+    },
+    {
+      "id": "WBS-06",
+      "title": "UI 4 Viste, Sidebar, 4 Grafici Chart.js, Modale, Print",
+      "owner": "frontend_radar_dev",
+      "depends_on": ["WBS-03", "WBS-05"],
+      "status": "done",
+      "outputs": [
+        "apps/radar/src/ui/",
+        "apps/radar/src/styles/"
+      ]
+    },
+    {
+      "id": "WBS-07",
+      "title": "Bundler build.py e singolo index.html standalone",
+      "owner": "frontend_radar_dev",
+      "depends_on": ["WBS-06"],
+      "status": "done",
+      "outputs": [
+        "apps/radar/build.py",
+        "apps/radar/dist/index.html"
+      ]
+    },
+    {
+      "id": "WBS-08",
+      "title": "Suite test deterministici KPI, diagnosi e build",
+      "owner": "qa_data_critic",
+      "depends_on": ["WBS-05", "WBS-07"],
+      "status": "done",
+      "outputs": [
+        "tests/",
+        "agents/qa_data_critic/output/"
+      ]
+    },
+    {
+      "id": "WBS-09",
+      "title": "Audit UX Executive in browser (dark/light/print)",
+      "owner": "ux_executive_critic",
+      "depends_on": ["WBS-07"],
+      "status": "done",
+      "outputs": [
+        "agents/ux_executive_critic/output/"
+      ]
+    },
+    {
+      "id": "WBS-10",
+      "title": "Remediation finale e chiusura release v1.0",
+      "owner": "qa_data_critic",
+      "depends_on": ["WBS-08", "WBS-09"],
+      "status": "done",
+      "outputs": [
+        "apps/radar/dist/index.html",
+        "shared_state/board.md"
+      ]
+    }
+  ]
+}

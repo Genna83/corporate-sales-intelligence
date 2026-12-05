@@ -1,0 +1,34 @@
+# Board Operativa — Campanello di Stato (`WBS v1.0`)
+
+> **Regola:** Inbox = Trigger, Board = Campanello. Ogni passaggio di stato registra una riga sintetica qui sotto.
+
+| Timestamp | Ticket | WBS | Da → A | Stato | Note |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 2026-12-05 00:49 | `TKT-001` | `WBS-01` | `coordinator` → `architect_ssot` | `pending` | Bootstrap SSOT `00_MASTER_SPEC.md` da `docs/` |
+| 2026-12-05 00:50 | `TKT-001` | `WBS-01` | `architect_ssot` → `coordinator` | `done` | Creato `00_MASTER_SPEC.md` (SSOT v1.0.0); sbloccati `WBS-02` e `WBS-03` |
+
+| 2026-12-05 00:53 | `TKT-002` | `WBS-02` | `architect_ssot` → `domain_b2b_copywriter` | `done` | Creati `account_schema.json`, `kpi_formulas.md`, `diagnosis_rules.md`; sbloccato `WBS-04` |
+| 2026-12-05 00:53 | `TKT-003` | `WBS-03` | `architect_ssot` → `frontend_radar_dev` | `done` | Creati `ui_contract.md` e `qa_audit.py` (21/21 SSOT checks PASS) |
+| 2026-12-05 00:55 | `TKT-004` | `WBS-04` | `domain_b2b_copywriter` → `frontend_radar_dev` | `done` | Creati `demo_accounts.js` (8 account, 48 NeedCenter) e `battlecards.js` (6 cluster ATECO), validati 0 errori su `account_schema.json` |
+| 2026-12-05 00:58 | `TKT-005` | `WBS-05..07` | `frontend_radar_dev` → `qa_data_critic`, `ux_executive_critic` | `done` | Implementati `src/engine/`, `src/ui/`, `src/styles/app.css`, `build.py` e `dist/index.html` (qa_audit.py --require-dist: 48/48 PASS, JS syntax OK) |
+| 2026-12-05 00:59 | `TKT-006` | `WBS-08` | `qa_data_critic` → `coordinator` | `done` | Suite `tests/engine.test.mjs` (15/15 PASS) + `qa_audit.py --require-dist` (48/48 PASS); report in `agents/qa_data_critic/output/qa_report.md` |
+| 2026-12-05 01:02 | `TKT-007` | `WBS-09` | `ux_executive_critic` → `coordinator` | `done` | Audit UX browser Chrome headless (1920x1080) su Dark/Light, 4 grafici Chart.js, Tab 1-4, `jumpToAccount`, Modale Nuovo Account, Export JSON, Reset, `@media print`: 0 errori console, PASS; report in `agents/ux_executive_critic/output/ux_report.md` |
+| 2026-12-05 01:03 | `TKT-008` | `WBS-10` | `qa_data_critic` → `coordinator` | `done` | Release v1.0 chiusa: `node --test tests/engine.test.mjs` (15/15 PASS) + `qa_audit.py --require-dist` (48/48 PASS); tutti i nodi `WBS-01..WBS-10` completati |
+
+| 2026-12-05 01:06 | `TKT-011` | `WBS-11` | `architect_ssot` → `frontend_radar_dev` | `done` | Aggiornato SSOT v1.1.0 / App v2.7 (`WBS_v1.1.json`, `00_MASTER_SPEC.md`, `kpi_formulas.md`, `ui_contract.md`) |
+| 2026-12-05 01:07 | `TKT-012` | `WBS-12` | `frontend_radar_dev` → `qa_data_critic`, `ux_executive_critic` | `done` | Implementata App v2.7 (Churn Account vs Linea, Whitespace residuo reale, `daysToRenewal`, Snapshot `cerved_intelligence_snapshots_v1` + delta `Δ`, `Importa JSON`, `dist/index.html` 173.703 bytes, `qa_audit.py`: 48/48 PASS) |
+| 2026-12-05 01:08 | `TKT-013` | `WBS-13` | `qa_data_critic` → `coordinator` | `done` | Suite `tests/engine.test.mjs` v2.7 (18/18 PASS: Churn Account/Linea, Whitespace <= residuo, `daysToRenewal`, Snapshot delta, `validateImportedAccounts`) + `qa_audit.py --require-dist` (48/48 PASS); report in `agents/qa_data_critic/output/qa_report.md` |
+| 2026-12-05 01:09 | `TKT-014` | `WBS-14` | `ux_executive_critic` → `coordinator` | `done` | Audit UX browser Chrome headless su App v2.7 (`Salva Snapshot` + delta `Δ`, `Importa JSON` valido/invalido, Card 2 Account vs Line Risk, badge scadenza Tab 3 `Scade tra 85g/116g/146g`): 0 errori console, PASS; report in `agents/ux_executive_critic/output/ux_report.md` |
+| 2026-12-05 01:09 | `TKT-015` | `WBS-15` | `qa_data_critic` → `coordinator` | `done` | Release v2.7 chiusa: `node --test tests/engine.test.mjs` (18/18 PASS) + `qa_audit.py --require-dist` (48/48 PASS); tutti i nodi `WBS-11..WBS-15` completati |
+
+| 2026-12-05 01:23 | `TKT-016` | `WBS-16` | `architect_ssot` → `frontend_radar_dev` | `done` | Aggiornato SSOT v1.2.0 / App v2.8 (`WBS_v1.2.json`, `00_MASTER_SPEC.md`, `salesia_contract.md`, `ui_contract.md`) |
+| 2026-12-05 01:24 | `TKT-017` | `WBS-17` | `frontend_radar_dev` → `qa_data_critic`, `ux_executive_critic` | `done` | Implementata App v2.8 (`supabaseClient.js` Master DB + mirror `localStorage`, `salesia.js` parser verbatim/chat, Drawer `Salesia AI`, badge `Supabase Master`, `dist/index.html` 212.689 bytes, `qa_audit.py`: 48/48 PASS) |
+| 2026-12-05 01:25 | `TKT-018` | `WBS-18` | `qa_data_critic` → `coordinator` | `done` | Suite `tests/engine.test.mjs` v2.8 (22/22 PASS: Salesia verbatim/chat/estrazione, mapper Supabase `camelCase<->snake_case`, integrità `dist/index.html` v2.8) + `qa_audit.py --require-dist` (48/48 PASS); report in `agents/qa_data_critic/output/qa_report.md` |
+| 2026-12-05 01:26 | `TKT-019` | `WBS-19` | `ux_executive_critic` → `coordinator` | `done` | Audit UX browser Chrome headless su App v2.8 (Drawer `Salesia AI` chat + estrazione verbatim `Confidence 100%`, `Apri Scheda →`, badge `v2.8` / stato sync `Offline Mirror` con fallback pulito): 0 errori console, PASS; report in `agents/ux_executive_critic/output/ux_report.md` |
+| 2026-12-05 01:26 | `TKT-020` | `WBS-20` | `qa_data_critic` → `coordinator` | `done` | Release v2.8 chiusa: `node --test tests/engine.test.mjs` (22/22 PASS) + `qa_audit.py --require-dist` (48/48 PASS); tutti i nodi `WBS-16..WBS-20` completati |
+
+| 2026-12-05 01:40 | `TKT-021` | `WBS-21` | `architect_ssot` → `frontend_radar_dev` | `done` | Aggiornato SSOT v1.3.0 / App v2.9 (`WBS_v1.3.json`, `00_MASTER_SPEC.md`, `salesia_contract.md`) |
+| 2026-12-05 01:41 | `TKT-022` | `WBS-22` | `frontend_radar_dev` → `qa_data_critic`, `ux_executive_critic` | `done` | Implementata App v2.9 (Postgres alignment: `anonJwt` Bearer, `position`, `data_scadenza_azione` null, `snapshot_date`, `salesia_interactions` cols, auto-repair seed; Motore LLM basico `cerved_salesia_llm_config` + fallback locale; `dist/index.html` 228.926 bytes, `qa_audit.py`: 48/48 PASS) |
+| 2026-12-05 01:42 | `TKT-023` | `WBS-23` | `qa_data_critic` → `coordinator` | `done` | Suite `tests/engine.test.mjs` v2.9 (23/23 PASS: `need_centers.position`, `data_scadenza_azione` null, `snapshot_date`, `salesia_interactions` cols, `processSalesiaMessage` async + fallback locale, integrità `dist/index.html` v2.9) + `qa_audit.py --require-dist` (48/48 PASS); report in `agents/qa_data_critic/output/qa_report.md` |
+| 2026-12-05 01:49 | `TKT-024` | `WBS-24` | `ux_executive_critic` → `coordinator` | `done` | Audit UX Chrome headless su App v2.9 (`Supabase Master • Synced`, Drawer `Salesia AI`, pannello `⚙️ Motore LLM Basico` 5 provider, estrazione verbatim `Confidence 100%`, `0` errori console) + verifica fix #50 in `app.js`/`supabaseClient.js`; report in `agents/ux_executive_critic/output/ux_report.md` |
+| 2026-12-05 01:49 | `TKT-025` | `WBS-25` | `qa_data_critic` → `coordinator` | `done` | Release v2.9 chiusa: `node --test tests/engine.test.mjs` (23/23 PASS) + `qa_audit.py --require-dist` (48/48 PASS); tutti i nodi `WBS-21..WBS-25` completati |

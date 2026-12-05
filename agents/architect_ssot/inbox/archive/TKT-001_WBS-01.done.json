@@ -1,0 +1,26 @@
+{
+  "id": "TKT-001",
+  "wbs_node": "WBS-01",
+  "ssot_version": "1.0.0",
+  "from": "coordinator",
+  "to": "architect_ssot",
+  "status": "done",
+  "inputs": [
+    "docs/OBIETTIVO_PIATTAFORMA.md",
+    "docs/SPECIFICHE_FUNZIONALI.md",
+    "agents/architect_ssot/AGENTS.md",
+    "shared_state/schemas/ticket_schema.json",
+    "shared_state/wbs/WBS_v1.0.json"
+  ],
+  "acceptance_criteria": [
+    "Creare shared_state/00_MASTER_SPEC.md con visione, stack tecnologico, persistenza localStorage, invarianti v2.6 e indice dei documenti SSOT",
+    "Aggiornare shared_state/wbs/WBS_v1.0.json marcando WBS-01 come done",
+    "Spostare questo ticket in agents/architect_ssot/inbox/archive/TKT-001_WBS-01.done.json con status done e completed_at",
+    "Aggiornare shared_state/board.md registrando il completamento di TKT-001"
+  ],
+  "output_path": "shared_state/00_MASTER_SPEC.md",
+  "created_at": "2026-12-05T00:49:00Z",
+  "completed_at": "2026-12-04T23:50:00Z",
+  "error_reason": null,
+  "notes": "Bootstrap iniziale SSOT v1.0.0 completato"
+}

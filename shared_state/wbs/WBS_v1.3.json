@@ -1,0 +1,64 @@
+{
+  "version": "1.3",
+  "project": "Cerved Account Intelligence & Whitespace Radar",
+  "app_version": "2.9",
+  "ssot_version": "1.3.0",
+  "nodes": [
+    {
+      "id": "WBS-21",
+      "title": "Aggiornamento SSOT v1.3.0 (Allineamento Postgres Supabase + Motore LLM Basico Salesia)",
+      "owner": "architect_ssot",
+      "depends_on": [],
+      "status": "done",
+      "outputs": [
+        "shared_state/wbs/WBS_v1.3.json",
+        "shared_state/00_MASTER_SPEC.md",
+        "shared_state/rules/salesia_contract.md"
+      ]
+    },
+    {
+      "id": "WBS-22",
+      "title": "Implementazione Allineamento Postgres Supabase & Motore LLM Basico Salesia (App v2.9)",
+      "owner": "frontend_radar_dev",
+      "depends_on": ["WBS-21"],
+      "status": "done",
+      "outputs": [
+        "apps/radar/src/engine/",
+        "apps/radar/src/ui/",
+        "apps/radar/dist/index.html"
+      ]
+    },
+    {
+      "id": "WBS-23",
+      "title": "Test deterministici v2.9 (Postgres mapping, LLM config/fallback, integrità dist v2.9)",
+      "owner": "qa_data_critic",
+      "depends_on": ["WBS-22"],
+      "status": "done",
+      "outputs": [
+        "tests/",
+        "agents/qa_data_critic/output/"
+      ]
+    },
+    {
+      "id": "WBS-24",
+      "title": "Audit UX Executive v2.9 in browser (Settings LLM Salesia, fallback locale, sync Supabase)",
+      "owner": "ux_executive_critic",
+      "depends_on": ["WBS-22"],
+      "status": "done",
+      "outputs": [
+        "agents/ux_executive_critic/output/"
+      ]
+    },
+    {
+      "id": "WBS-25",
+      "title": "Chiusura release v1.3 / App v2.9",
+      "owner": "qa_data_critic",
+      "depends_on": ["WBS-23", "WBS-24"],
+      "status": "done",
+      "outputs": [
+        "apps/radar/dist/index.html",
+        "shared_state/board.md"
+      ]
+    }
+  ]
+}

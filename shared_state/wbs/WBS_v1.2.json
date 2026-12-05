@@ -1,0 +1,65 @@
+{
+  "version": "1.2",
+  "project": "Cerved Account Intelligence & Whitespace Radar",
+  "app_version": "2.8",
+  "ssot_version": "1.2.0",
+  "nodes": [
+    {
+      "id": "WBS-16",
+      "title": "Aggiornamento SSOT v1.2.0 (Supabase Master + Local Mirror + Salesia Contract)",
+      "owner": "architect_ssot",
+      "depends_on": [],
+      "status": "done",
+      "outputs": [
+        "shared_state/wbs/WBS_v1.2.json",
+        "shared_state/00_MASTER_SPEC.md",
+        "shared_state/rules/salesia_contract.md",
+        "shared_state/ui/ui_contract.md"
+      ]
+    },
+    {
+      "id": "WBS-17",
+      "title": "Implementazione Supabase Master + Local Mirror + Drawer Salesia AI (App v2.8)",
+      "owner": "frontend_radar_dev",
+      "depends_on": ["WBS-16"],
+      "status": "done",
+      "outputs": [
+        "apps/radar/src/engine/",
+        "apps/radar/src/ui/",
+        "apps/radar/dist/index.html"
+      ]
+    },
+    {
+      "id": "WBS-18",
+      "title": "Test deterministici v2.8 (Supabase client/mirror, Salesia extraction & verbatim routing)",
+      "owner": "qa_data_critic",
+      "depends_on": ["WBS-17"],
+      "status": "done",
+      "outputs": [
+        "tests/",
+        "agents/qa_data_critic/output/"
+      ]
+    },
+    {
+      "id": "WBS-19",
+      "title": "Audit UX Executive v2.8 in browser (Drawer Salesia AI, badge Supabase Master, 0 errori console)",
+      "owner": "ux_executive_critic",
+      "depends_on": ["WBS-17"],
+      "status": "done",
+      "outputs": [
+        "agents/ux_executive_critic/output/"
+      ]
+    },
+    {
+      "id": "WBS-20",
+      "title": "Chiusura release v1.2 / App v2.8",
+      "owner": "qa_data_critic",
+      "depends_on": ["WBS-18", "WBS-19"],
+      "status": "done",
+      "outputs": [
+        "apps/radar/dist/index.html",
+        "shared_state/board.md"
+      ]
+    }
+  ]
+}
