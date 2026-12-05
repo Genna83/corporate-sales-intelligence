@@ -168,6 +168,8 @@ export const App: React.FC = () => {
           kamOptions={kamOptions}
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
+          accounts={accounts}
+          onSelectAccountFromSearch={handleSelectAccount}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         />
 

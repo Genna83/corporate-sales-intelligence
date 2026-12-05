@@ -13,6 +13,8 @@ import {
   X
 } from "lucide-react";
 import { TabId } from "./Sidebar";
+import { Account } from "../../types/domain";
+import { formatCurrency } from "../../engine/constants";
 
 interface HeaderProps {
   activeTab: TabId;
@@ -26,6 +28,8 @@ interface HeaderProps {
   kamOptions: string[];
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
+  accounts: Account[];
+  onSelectAccountFromSearch: (accountId: string) => void;
   onOpenMobileMenu: () => void;
 }
 
@@ -49,10 +53,27 @@ export const Header: React.FC<HeaderProps> = ({
   kamOptions,
   searchQuery,
   onSearchQueryChange,
+  accounts,
+  onSelectAccountFromSearch,
   onOpenMobileMenu
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+
+  const trimmedQuery = searchQuery.trim().toLowerCase();
+  const autocompleteMatches =
+    searchFocused && trimmedQuery.length >= 2
+      ? accounts
+          .filter(
+            (a) =>
+              a.accountName.toLowerCase().includes(trimmedQuery) ||
+              (a.piva || "").toLowerCase().includes(trimmedQuery) ||
+              (a.citta || "").toLowerCase().includes(trimmedQuery) ||
+              (a.businessInfo?.gruppo || "").toLowerCase().includes(trimmedQuery)
+          )
+          .slice(0, 8)
+      : [];
 
   return (
     <header
@@ -100,13 +121,21 @@ export const Header: React.FC<HeaderProps> = ({
           </select>
         </div>
 
-        {/* Global Search Bar (visible on both desktop and mobile) */}
+        {/* Global Search Bar with Dynamic Autocomplete Dropdown */}
         <div className="order-3 w-full lg:order-none lg:flex-1 lg:max-w-md relative">
           <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
-            onChange={(e) => onSearchQueryChange(e.target.value)}
+            onFocus={() => setSearchFocused(true)}
+            onBlur={() => setTimeout(() => setSearchFocused(false), 180)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape") setSearchFocused(false);
+            }}
+            onChange={(e) => {
+              onSearchQueryChange(e.target.value);
+              setSearchFocused(true);
+            }}
             placeholder="Cerca azienda, P.IVA, città, ATECO, gruppo..."
             aria-label="Ricerca globale account"
             className="w-full min-h-[38px] lg:min-h-[34px] pl-8 pr-8 py-1.5 text-xs rounded-xl lg:rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40 focus:border-sky-500 transition-colors"
@@ -120,6 +149,40 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <X className="w-3.5 h-3.5" />
             </button>
+          )}
+
+          {autocompleteMatches.length > 0 && (
+            <div className="absolute left-0 right-0 top-full mt-1.5 z-40 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xl max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+              {autocompleteMatches.map((acc) => (
+                <button
+                  key={acc.id}
+                  type="button"
+                  onMouseDown={(e) => {
+                    e.preventDefault();
+                    onSelectAccountFromSearch(acc.id);
+                    setSearchFocused(false);
+                  }}
+                  className="w-full text-left px-3 py-2.5 hover:bg-sky-50 dark:hover:bg-sky-950/50 transition-colors flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                      {acc.accountName}
+                    </div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {acc.piva} · {acc.citta}
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <div className="text-[11px] font-mono-num font-bold text-sky-600 dark:text-sky-400">
+                      {formatCurrency(acc.acvAttuale)}
+                    </div>
+                    <div className="text-[10px] text-slate-400 truncate max-w-[110px]">
+                      {acc.clusterAteco}
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
           )}
         </div>
 

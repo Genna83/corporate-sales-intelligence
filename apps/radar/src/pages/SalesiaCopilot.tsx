@@ -574,6 +574,10 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
     sendMessage(input);
   };
 
+  const openStageCount = tickets.filter((t) => t.status === "open" || t.status === "triaged").length;
+  const inProgressStageCount = tickets.filter((t) => t.status === "in_progress").length;
+  const activeTicketsCount = openStageCount + inProgressStageCount;
+
   const filteredTickets = tickets.filter((t) => {
     if (ticketFilter === "open") return t.status === "open" || t.status === "triaged";
     if (ticketFilter === "in_progress") return t.status === "in_progress";
@@ -622,7 +626,12 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
             }`}
           >
             <Ticket className="w-3.5 h-3.5" />
-            <span>Segnalazioni ({tickets.length})</span>
+            <span>Segnalazioni</span>
+            {activeTicketsCount > 0 && (
+              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                {activeTicketsCount}
+              </span>
+            )}
           </button>
         </div>
       </div>
@@ -982,23 +991,34 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
             <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
               {(
                 [
-                  { id: "all", label: "Tutti" },
-                  { id: "open", label: "Aperti" },
-                  { id: "in_progress", label: "In Lavorazione" },
-                  { id: "closed", label: "Chiusi" }
-                ] as { id: TicketFilter; label: string }[]
+                  { id: "all", label: "Tutti", count: null },
+                  { id: "open", label: "Aperti", count: openStageCount },
+                  { id: "in_progress", label: "In Lavorazione", count: inProgressStageCount },
+                  { id: "closed", label: "Chiusi", count: null }
+                ] as { id: TicketFilter; label: string; count: number | null }[]
               ).map((f) => (
                 <button
                   key={f.id}
                   type="button"
                   onClick={() => setTicketFilter(f.id)}
-                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                  className={`shrink-0 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                     ticketFilter === f.id
                       ? "bg-sky-600 text-white border-sky-600"
                       : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700"
                   }`}
                 >
-                  {f.label}
+                  <span>{f.label}</span>
+                  {f.count !== null && (
+                    <span
+                      className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold ${
+                        ticketFilter === f.id
+                          ? "bg-white/20 text-white"
+                          : "bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200"
+                      }`}
+                    >
+                      {f.count}
+                    </span>
+                  )}
                 </button>
               ))}
             </div>
