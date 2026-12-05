@@ -25,4 +25,4 @@ jobs:
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
-          npx --yes supabase functions deploy salesia-llm --project-ref joozsepyztpjmibwgyyb
+          npx --yes supabase functions deploy salesia-llm --project-ref joozsepyztpjmibwgyyb --yes
