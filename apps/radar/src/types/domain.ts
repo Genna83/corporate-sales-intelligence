@@ -224,3 +224,49 @@ export interface AccountSimilarityBundle {
   computedAt?: string;
 }
 
+export type TicketType = "bug" | "enhancement";
+
+export type TicketSeverity = "low" | "medium" | "high" | "critical";
+
+export type TicketStatus =
+  | "open"
+  | "triaged"
+  | "in_progress"
+  | "resolved"
+  | "wont_fix";
+
+export type TicketArea =
+  | "search"
+  | "ui_mobile"
+  | "salesia"
+  | "data_sync"
+  | "radar"
+  | "other";
+
+export interface TicketEvent {
+  id: string;
+  ticketId: string;
+  fromStatus: TicketStatus | null;
+  toStatus: TicketStatus;
+  actor: string;
+  note: string;
+  createdAt: string;
+}
+
+export interface SupportTicket {
+  id: string;
+  ticketCode: string;
+  type: TicketType;
+  severity: TicketSeverity;
+  area: TicketArea | string;
+  title: string;
+  description: string;
+  sourceMessage: string;
+  status: TicketStatus;
+  l2Feedback?: string | null;
+  resolutionAction?: string | null;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+  events?: TicketEvent[];
+}

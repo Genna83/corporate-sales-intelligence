@@ -1,8 +1,9 @@
-# Salesia AI Assistant Contract — SSOT (`v2.0.0`)
+# Salesia AI Assistant Contract — SSOT (`v2.1.0`)
 
 **App Target:** Corporate Account Intelligence & Whitespace Radar (`v3.0`)  
 **Edge Function:** `supabase/functions/salesia-llm/index.ts` (`gemini-3.5-flash-lite`)  
-**Tabelle Supabase:** `salesia_interactions` + `need_centers` + `accounts`
+**Tabelle Supabase:** `salesia_interactions` + `support_tickets` + `support_ticket_events` + `need_centers` + `accounts`  
+**Migration:** `supabase/migrations/003_support_tickets_analytics.sql`
 
 ---
 
@@ -10,7 +11,7 @@
 
 - **Modello Unico Server-Side:** Salesia utilizza **`gemini-3.5-flash-lite`** invocato esclusivamente tramite la **Supabase Edge Function `salesia-llm`** (deploy automatico via `.github/workflows/deploy-supabase.yml`, secret `GEMINI_API_KEY` lato Supabase).
 - **Rimozione Totale Impostazioni LLM dalla UI:** nessuna API key, selettore di provider/modello, endpoint o pannello tecnico (`radar_salesia_llm_config`) è presente o esposto nell'interfaccia utente. Il KAM interagisce direttamente con Salesia senza configurazioni.
-- **Fallback Deterministico Silenzioso:** se la Edge Function non è raggiungibile, restituisce errore (es. `503 missing_gemini_api_key`) o timeout, il client (`apps/radar/src/engine/salesia.ts`) esegue automaticamente e silenziosamente il fallback sul motore deterministico locale (`classifySalesiaIntent`, `extractSalesiaUpdate`, `generateSalesiaChatReply`).
+- **Fallback Deterministico Silenzioso:** se la Edge Function non è raggiungibile, restituisce errore (es. `503 missing_gemini_api_key`) o timeout, il client (`apps/radar/src/engine/salesia.ts`) esegue automaticamente e silenziosamente il fallback sul motore deterministico locale (`classifySalesiaIntent`, `detectSupportIntent`, `extractSupportTicket`, `extractSalesiaUpdate`, `generateSalesiaChatReply`).
 
 ---
 
@@ -25,9 +26,9 @@ Per rispettare i limiti di payload/latenza e massimizzare la qualità del contes
 
 ---
 
-## 3. Modalità Operative & Voice Verbatim (`it-IT`)
+## 3. Modalità Operative (3 Intent) & Voice Verbatim (`it-IT`)
 
-**Salesia** opera in due modalità determinate dall'intento del messaggio:
+**Salesia** classifica ogni messaggio del KAM in uno dei **3 intent** (`intent: "verbatim" | "chat" | "support"`, mantenendo `detected_is_verbatim: boolean` per retrocompatibilità):
 
 1. **`verbatim` (Resoconto / Nota sul Campo & Voice Verbatim):**
    - **Input Testuale o Vocale:** il KAM può digitare o dettare note sul campo tramite **Voice Verbatim (`it-IT`)** integrato in `SalesiaCopilot.tsx` (Web Speech API `SpeechRecognition` / `webkitSpeechRecognition`, `lang = "it-IT"`).
@@ -36,6 +37,11 @@ Per rispettare i limiti di payload/latenza e massimizzare la qualità del contes
 
 2. **`chat` (Chat Strategica / Q&A / Pre-Call Brief & Email Executive):**
    - Risponde a domande di portafoglio, richieste di coaching, generazione di **Pre-Call Brief** o **Email Executive** (attivabili anche con bottoni 1-click da `AccountDetail`), formattando l'output con **formatter Markdown** dedicato.
+
+3. **`support` (Segnalazione Bug / Richiesta Evolutiva):**
+   - Attivato quando il KAM segnala un bug/anomalia UI o dati (es. *"non riesco a ricercare per partita iva"*, *"errore"*, *"non funziona"*) oppure propone un'evolutiva/miglioria (es. *"vorrei esportare..."*, *"aggiungere..."*).
+   - `salesia-llm` (o il fallback locale `detectSupportIntent` / `extractSupportTicket`) classifica automaticamente `ticket_type` (`"bug" | "enhancement"`), `ticket_severity` (`"low" | "medium" | "high" | "critical"`), `ticket_area` (`"search" | "ui_mobile" | "salesia" | "data_sync" | "radar" | "other"`), `ticket_title`, `ticket_description` e `topic_tags`.
+   - `assistant_reply` conferma la presa in carico e la classificazione (Bug vs Evolutiva) rimandando al tab **Segnalazioni**, dove viene creato il `SupportTicket` (`TKT-...`) in stato `open`.
 
 ---
 
@@ -58,8 +64,30 @@ Per rispettare i limiti di payload/latenza e massimizzare la qualità del contes
 
 ---
 
-## 5. Persistenza `salesia_interactions` & `Account Timeline`
+## 5. Persistenza `salesia_interactions`, Telemetria Analytics & `Account Timeline`
 
-1. **Log Automatico su `salesia_interactions`:** ogni interazione Salesia (`verbatim` o `chat`, inclusa l'applicazione della patch su `need_centers`) viene registrata automaticamente su Supabase nella tabella `salesia_interactions` (`verbatim_text`, `detected_is_verbatim`, `encoded_patch`, `assistant_reply`, `account_id`, `need_center_id`, `confidence`, `applied`, `created_at`).
-2. **Visualizzazione in `AccountDetail` (`Account Timeline`):** le interazioni associate all'`account_id` corrente vengono sincronizzate e renderizzate nella sezione **`Timeline & Note dal Campo`** di `AccountDetail.tsx`, offrendo al KAM lo storico cronologico completo delle note dal campo e dei brief generati per il cliente.
-3. **Merge Non Distruttivo & Resilienza Offline:** solo i campi non-null vengono applicati al `NeedCenter` target (`data_scadenza_azione: null` se vuoto); in caso di assenza di rete, lo stato resta salvato nel mirror `localStorage` (`< 5MB` senza `businessInfo`).
+1. **Log Automatico su `salesia_interactions`:** ogni interazione Salesia (`verbatim`, `chat` o `support`, inclusa l'applicazione della patch su `need_centers`) viene registrata automaticamente su Supabase nella tabella `salesia_interactions` (`verbatim_text`, `detected_is_verbatim`, `encoded_patch`, `assistant_reply`, `account_id`, `need_center_id`, `confidence`, `applied`, `created_at`).
+2. **Colonne di Telemetria Analytics (`003_support_tickets_analytics.sql`):**
+   - `intent_type` (`text default 'chat'`): `'verbatim' | 'chat' | 'support'`.
+   - `response_time_ms` (`int`): latenza end-to-end della risposta Salesia in millisecondi.
+   - `model_used` (`text`): modello usato (es. `gemini-3.5-flash-lite` o `local-deterministic-fallback`).
+   - `feedback_rating` (`smallint`): valutazione rapida del KAM (`1` = 👍, `-1` = 👎).
+   - `topic_tags` (`jsonb default '[]'::jsonb`): array di tag tematici estratti dal messaggio.
+   - *(Retrocompatibilità schema)*: il client può inoltre salvare questi metadati in `encoded_patch._telemetry` per garantire funzionamento trasparente anche prima dell'applicazione della migration SQL.
+3. **Visualizzazione in `AccountDetail` (`Account Timeline`):** le interazioni associate all'`account_id` corrente vengono sincronizzate e renderizzate nella sezione **`Timeline & Note dal Campo`** di `AccountDetail.tsx`, offrendo al KAM lo storico cronologico completo delle note dal campo e dei brief generati per il cliente.
+4. **Merge Non Distruttivo & Resilienza Offline:** solo i campi non-null vengono applicati al `NeedCenter` target (`data_scadenza_azione: null` se vuoto); in caso di assenza di rete, lo stato resta salvato nel mirror `localStorage` (`< 5MB` senza `businessInfo`).
+
+---
+
+## 6. Support Ticket Management & Macchina a Stati (`support_tickets` / `support_ticket_events`)
+
+1. **Creazione Automatica da Chat (`intent === "support"`):**
+   - Campi `support_tickets`: `id`, `ticket_code` (`TKT-...`), `type` (`'bug' | 'enhancement'`), `severity` (`'low' | 'medium' | 'high' | 'critical'`), `area` (`'search' | 'ui_mobile' | 'salesia' | 'data_sync' | 'radar' | 'other'`), `title`, `description`, `source_message`, `status` (default `'open'`), `l2_feedback`, `resolution_action`, `created_by` (default `'KAM'`), `created_at`, `updated_at`.
+   - Audit trail su `support_ticket_events`: `id`, `ticket_id` (FK cascade), `from_status`, `to_status`, `actor`, `note`, `created_at`.
+2. **Macchina a Stati (`open -> triaged -> in_progress -> resolved | wont_fix`):**
+   - `open` → `triaged` | `in_progress` | `wont_fix`
+   - `triaged` → `in_progress` | `resolved` | `wont_fix`
+   - `in_progress` → `resolved` | `wont_fix`
+   - `resolved` / `wont_fix` → stati terminali (`[]`, salvo eventuale riapertura controllata verso `open` se prevista lato client).
+   - Ogni transizione aggiorna `status`, `updated_at` (e opzionalmente `l2_feedback`, `resolution_action`) su `support_tickets` e registra un evento immutabile su `support_ticket_events`.
+

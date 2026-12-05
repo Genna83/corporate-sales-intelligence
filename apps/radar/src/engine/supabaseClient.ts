@@ -2,6 +2,7 @@
  * Supabase Master DB Client & Bidirectional camelCase <-> snake_case Mappers
  * Aligned 100% with Postgres schema (App v2.9 / SSOT v1.3.0)
  */
+import type { SupportTicket, TicketEvent } from "../types/domain";
 
 export const SUPABASE_CONFIG = {
   url: "https://joozsepyztpjmibwgyyb.supabase.co",
@@ -134,6 +135,34 @@ export function mapDbToSnapshot(row) {
 }
 
 export function mapSalesiaInteractionToDb(interaction) {
+  const basePatch =
+    interaction.encoded_patch && typeof interaction.encoded_patch === "object"
+      ? { ...interaction.encoded_patch }
+      : interaction.extracted_payload && typeof interaction.extracted_payload === "object"
+        ? { ...interaction.extracted_payload }
+        : {};
+
+  const telemetry: Record<string, any> = {
+    ...(basePatch._telemetry || {})
+  };
+  if (interaction.intent_type !== undefined) {
+    telemetry.intent_type = interaction.intent_type;
+  } else if (interaction.intent !== undefined) {
+    telemetry.intent_type = interaction.intent;
+  }
+  if (interaction.topic_tags !== undefined) {
+    telemetry.topic_tags = interaction.topic_tags;
+  }
+  if (interaction.response_time_ms !== undefined) {
+    telemetry.response_time_ms = interaction.response_time_ms;
+  }
+  if (interaction.model_used !== undefined) {
+    telemetry.model_used = interaction.model_used;
+  }
+  if (Object.keys(telemetry).length > 0) {
+    basePatch._telemetry = telemetry;
+  }
+
   return {
     kam_name: interaction.kam_name || "KAM",
     verbatim_text: interaction.verbatim_text || interaction.user_message || "",
@@ -144,7 +173,7 @@ export function mapSalesiaInteractionToDb(interaction) {
     ),
     account_id: interaction.account_id || null,
     need_center_id: interaction.need_center_id || null,
-    encoded_patch: interaction.encoded_patch || interaction.extracted_payload || {},
+    encoded_patch: basePatch,
     applied: Boolean(interaction.applied),
     confidence: Number(interaction.confidence) || 0,
     assistant_reply: interaction.assistant_reply || ""
@@ -360,6 +389,246 @@ export async function fetchSalesiaInteractionsFromSupabase() {
   };
 }
 
+export const SUPPORT_TICKETS_STORAGE_KEY = "radar_support_tickets_v1";
+const SALESIA_FEEDBACK_STORAGE_KEY = "radar_salesia_feedback_v1";
+
+function loadLocalSupportTickets(): SupportTicket[] {
+  if (typeof localStorage === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(SUPPORT_TICKETS_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveLocalSupportTickets(tickets: SupportTicket[]) {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(SUPPORT_TICKETS_STORAGE_KEY, JSON.stringify(tickets));
+  } catch {
+    // ignore quota errors
+  }
+}
+
+export function mapSupportTicketToDb(ticket: SupportTicket) {
+  return {
+    id: ticket.id,
+    ticket_code: ticket.ticketCode,
+    type: ticket.type,
+    severity: ticket.severity,
+    area: ticket.area || "other",
+    title: ticket.title,
+    description: ticket.description,
+    source_message: ticket.sourceMessage,
+    status: ticket.status,
+    l2_feedback: ticket.l2Feedback ?? null,
+    resolution_action: ticket.resolutionAction ?? null,
+    created_by: ticket.createdBy || "KAM",
+    created_at: ticket.createdAt,
+    updated_at: ticket.updatedAt
+  };
+}
+
+export function mapTicketEventToDb(event: TicketEvent) {
+  return {
+    id: event.id,
+    ticket_id: event.ticketId,
+    from_status: event.fromStatus ?? null,
+    to_status: event.toStatus,
+    actor: event.actor,
+    note: event.note || "",
+    created_at: event.createdAt
+  };
+}
+
+export function mapDbToTicketEvent(row: any): TicketEvent {
+  return {
+    id: String(row.id),
+    ticketId: String(row.ticket_id),
+    fromStatus: row.from_status ?? null,
+    toStatus: row.to_status,
+    actor: row.actor || "system",
+    note: row.note || "",
+    createdAt: row.created_at || new Date().toISOString()
+  };
+}
+
+export function mapDbToSupportTicket(row: any, events: TicketEvent[] = []): SupportTicket {
+  return {
+    id: String(row.id),
+    ticketCode: row.ticket_code || `TKT-${String(row.id).slice(-6)}`,
+    type: row.type === "enhancement" ? "enhancement" : "bug",
+    severity: row.severity || "medium",
+    area: row.area || "other",
+    title: row.title || "",
+    description: row.description || "",
+    sourceMessage: row.source_message || "",
+    status: row.status || "open",
+    l2Feedback: row.l2_feedback ?? null,
+    resolutionAction: row.resolution_action ?? null,
+    createdBy: row.created_by || "KAM",
+    createdAt: row.created_at || new Date().toISOString(),
+    updatedAt: row.updated_at || row.created_at || new Date().toISOString(),
+    events
+  };
+}
+
+export async function fetchSupportTickets(): Promise<{
+  ok: boolean;
+  data: SupportTicket[];
+  source: "supabase" | "localStorage";
+  error: string | null;
+}> {
+  const [ticketsRes, eventsRes] = await Promise.all([
+    supabaseFetch("support_tickets?select=*&order=created_at.desc"),
+    supabaseFetch("support_ticket_events?select=*&order=created_at.asc")
+  ]);
+
+  if (!ticketsRes.ok) {
+    const localTickets = loadLocalSupportTickets();
+    return {
+      ok: true,
+      data: localTickets,
+      source: "localStorage",
+      error: ticketsRes.error
+    };
+  }
+
+  const eventsByTicket = new Map<string, TicketEvent[]>();
+  if (eventsRes.ok && Array.isArray(eventsRes.data)) {
+    for (const row of eventsRes.data) {
+      const ev = mapDbToTicketEvent(row);
+      const list = eventsByTicket.get(ev.ticketId);
+      if (list) list.push(ev);
+      else eventsByTicket.set(ev.ticketId, [ev]);
+    }
+  }
+
+  const dbTickets: SupportTicket[] = (Array.isArray(ticketsRes.data) ? ticketsRes.data : []).map(
+    (row) => mapDbToSupportTicket(row, eventsByTicket.get(String(row.id)) || [])
+  );
+
+  // Merge any local-only tickets not yet synced to Postgres
+  const localTickets = loadLocalSupportTickets();
+  const dbIds = new Set(dbTickets.map((t) => t.id));
+  const merged = [...dbTickets, ...localTickets.filter((lt) => !dbIds.has(lt.id))];
+  merged.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+  saveLocalSupportTickets(merged);
+
+  return {
+    ok: true,
+    data: merged,
+    source: "supabase",
+    error: null
+  };
+}
+
+export async function upsertSupportTicket(ticket: SupportTicket): Promise<{
+  ok: boolean;
+  data: SupportTicket;
+  source: "supabase" | "localStorage";
+  error: string | null;
+}> {
+  const current = loadLocalSupportTickets();
+  const idx = current.findIndex((t) => t.id === ticket.id);
+  const existingEvents = idx >= 0 ? current[idx].events || [] : [];
+  const nextTicket: SupportTicket = {
+    ...ticket,
+    events: ticket.events && ticket.events.length > 0 ? ticket.events : existingEvents
+  };
+  if (idx >= 0) {
+    current[idx] = nextTicket;
+  } else {
+    current.unshift(nextTicket);
+  }
+  saveLocalSupportTickets(current);
+
+  const res = await supabaseFetch("support_tickets?on_conflict=id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+    body: JSON.stringify([mapSupportTicketToDb(nextTicket)])
+  });
+
+  return {
+    ok: true,
+    data: nextTicket,
+    source: res.ok ? "supabase" : "localStorage",
+    error: res.ok ? null : res.error
+  };
+}
+
+export async function insertTicketEvent(event: TicketEvent): Promise<{
+  ok: boolean;
+  data: TicketEvent;
+  source: "supabase" | "localStorage";
+  error: string | null;
+}> {
+  const current = loadLocalSupportTickets();
+  const idx = current.findIndex((t) => t.id === event.ticketId);
+  if (idx >= 0) {
+    const existing = current[idx].events || [];
+    if (!existing.some((e) => e.id === event.id)) {
+      current[idx] = {
+        ...current[idx],
+        events: [...existing, event]
+      };
+      saveLocalSupportTickets(current);
+    }
+  }
+
+  const res = await supabaseFetch("support_ticket_events?on_conflict=id", {
+    method: "POST",
+    headers: { Prefer: "resolution=merge-duplicates,return=representation" },
+    body: JSON.stringify([mapTicketEventToDb(event)])
+  });
+
+  return {
+    ok: true,
+    data: event,
+    source: res.ok ? "supabase" : "localStorage",
+    error: res.ok ? null : res.error
+  };
+}
+
+export async function updateSalesiaInteractionFeedback(
+  id: string | number,
+  rating: 1 | -1
+): Promise<{
+  ok: boolean;
+  data: { id: string | number; rating: 1 | -1 };
+  source: "supabase" | "localStorage";
+  error: string | null;
+}> {
+  if (typeof localStorage !== "undefined") {
+    try {
+      const raw = localStorage.getItem(SALESIA_FEEDBACK_STORAGE_KEY);
+      const map = raw ? JSON.parse(raw) : {};
+      map[String(id)] = { rating, updatedAt: new Date().toISOString() };
+      localStorage.setItem(SALESIA_FEEDBACK_STORAGE_KEY, JSON.stringify(map));
+    } catch {
+      // ignore storage errors
+    }
+  }
+
+  const res = await supabaseFetch(
+    `salesia_interactions?id=eq.${encodeURIComponent(String(id))}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ feedback_rating: rating })
+    }
+  );
+
+  return {
+    ok: true,
+    data: { id, rating },
+    source: res.ok ? "supabase" : "localStorage",
+    error: res.ok ? null : res.error
+  };
+}
+
 if (typeof window !== "undefined") {
   window.RadarSupabase = {
     SUPABASE_CONFIG,
@@ -377,6 +646,10 @@ if (typeof window !== "undefined") {
     insertSnapshotToSupabase,
     fetchSnapshotsFromSupabase,
     insertSalesiaInteractionToSupabase,
-    fetchSalesiaInteractionsFromSupabase
+    fetchSalesiaInteractionsFromSupabase,
+    fetchSupportTickets,
+    upsertSupportTicket,
+    insertTicketEvent,
+    updateSalesiaInteractionFeedback
   };
 }

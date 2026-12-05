@@ -1,7 +1,13 @@
 import React, { useState, useRef, useEffect } from "react";
-import { Account } from "../types/domain";
+import { Account, SupportTicket, TicketEvent, TicketStatus } from "../types/domain";
 import { processSalesiaMessage } from "../engine/salesia";
-import { insertSalesiaInteractionToSupabase } from "../engine/supabaseClient";
+import {
+  insertSalesiaInteractionToSupabase,
+  fetchSupportTickets,
+  upsertSupportTicket,
+  insertTicketEvent,
+  updateSalesiaInteractionFeedback
+} from "../engine/supabaseClient";
 import {
   NEED_CENTER_NAMES,
   ANCORAGGI,
@@ -17,7 +23,15 @@ import {
   ArrowRight,
   PlusCircle,
   Mic,
-  MicOff
+  MicOff,
+  ThumbsUp,
+  ThumbsDown,
+  Ticket,
+  Bug,
+  Lightbulb,
+  Clock,
+  ShieldCheck,
+  MessageSquare
 } from "lucide-react";
 
 interface SalesiaCopilotProps {
@@ -65,7 +79,44 @@ interface ChatMsg {
   extraction?: VerbatimExtraction | null;
   applied?: boolean;
   appliedAccountId?: string | null;
+  ticket?: SupportTicket | null;
+  interactionId?: string | number | null;
+  feedback?: 1 | -1 | null;
 }
+
+type CopilotTab = "chat" | "tickets";
+type TicketFilter = "all" | "open" | "in_progress" | "closed";
+
+const TICKET_STATUS_META: Record<
+  TicketStatus,
+  { label: string; badgeClass: string }
+> = {
+  open: {
+    label: "Aperto",
+    badgeClass:
+      "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border-amber-200 dark:border-amber-800"
+  },
+  triaged: {
+    label: "In Valutazione",
+    badgeClass:
+      "bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border-sky-200 dark:border-sky-800"
+  },
+  in_progress: {
+    label: "In Lavorazione",
+    badgeClass:
+      "bg-indigo-100 text-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800"
+  },
+  resolved: {
+    label: "Risolto",
+    badgeClass:
+      "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800"
+  },
+  wont_fix: {
+    label: "Valutato / Non Implementato",
+    badgeClass:
+      "bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border-slate-300 dark:border-slate-700"
+  }
+};
 
 const SUGGESTED_PROMPTS = [
   "Top 3 priorità portafoglio",
@@ -144,6 +195,9 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   const [loading, setLoading] = useState(false);
   const [applyingId, setApplyingId] = useState<string | null>(null);
   const [isListening, setIsListening] = useState(false);
+  const [activeTab, setActiveTab] = useState<CopilotTab>("chat");
+  const [tickets, setTickets] = useState<SupportTicket[]>([]);
+  const [ticketFilter, setTicketFilter] = useState<TicketFilter>("all");
   const [messages, setMessages] = useState<ChatMsg[]>([
     {
       id: "welcome",
@@ -163,8 +217,22 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   const speechSupported = Boolean(SpeechRecognitionAPI);
 
   useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-  }, [messages, loading]);
+    fetchSupportTickets()
+      .then((res) => {
+        if (res?.ok && Array.isArray(res.data)) {
+          setTickets(res.data);
+        }
+      })
+      .catch(() => {
+        // ignore initial fetch error
+      });
+  }, []);
+
+  useEffect(() => {
+    if (activeTab === "chat") {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    }
+  }, [messages, loading, activeTab]);
 
   useEffect(() => {
     return () => {
@@ -290,6 +358,22 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
     }
   };
 
+  const handleMessageFeedback = async (msg: ChatMsg, rating: 1 | -1) => {
+    setMessages((prev) =>
+      prev.map((m) => (m.id === msg.id ? { ...m, feedback: rating } : m))
+    );
+    const targetId = msg.interactionId ?? msg.id;
+    try {
+      await updateSalesiaInteractionFeedback(targetId, rating);
+      onNotify?.(
+        rating === 1 ? "Feedback positivo registrato" : "Feedback negativo registrato",
+        "info"
+      );
+    } catch {
+      // non-blocking
+    }
+  };
+
   const sendMessage = async (textToSend: string) => {
     const q = textToSend.trim();
     if (!q || loading) return;
@@ -327,27 +411,89 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
           ? { ...res.extraction, rawText: q, replyText }
           : null;
 
+      let createdTicket: SupportTicket | null = null;
+      if (res?.intent === "support" && res?.ticketDraft) {
+        const now = new Date().toISOString();
+        const ticketId = `tkt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+        const ticketCode = `TKT-${String(Date.now()).slice(-6)}`;
+        const firstEvent: TicketEvent = {
+          id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          ticketId,
+          fromStatus: null,
+          toStatus: "open",
+          actor: "salesia_ai",
+          note: `Ticket aperto automaticamente da Salesia AI (${res.ticketDraft.type === "bug" ? "Bug" : "Evolutiva"})`,
+          createdAt: now
+        };
+        createdTicket = {
+          id: ticketId,
+          ticketCode,
+          type: res.ticketDraft.type,
+          severity: res.ticketDraft.severity,
+          area: res.ticketDraft.area,
+          title: res.ticketDraft.title,
+          description: res.ticketDraft.description,
+          sourceMessage: q,
+          status: "open",
+          l2Feedback: null,
+          resolutionAction: null,
+          createdBy: "KAM",
+          createdAt: now,
+          updatedAt: now,
+          events: [firstEvent]
+        };
+
+        setTickets((prev) => [createdTicket!, ...prev]);
+        upsertSupportTicket(createdTicket).catch(() => {});
+        insertTicketEvent(firstEvent).catch(() => {});
+        onNotify?.(`Segnalazione ${ticketCode} registrata`, "success");
+      }
+
+      const assistantMsgId = String(Date.now() + 1);
       setMessages((prev) => [
         ...prev,
-        { id: String(Date.now() + 1), role: "assistant", text: replyText, extraction }
+        {
+          id: assistantMsgId,
+          role: "assistant",
+          text: replyText,
+          extraction,
+          ticket: createdTicket
+        }
       ]);
 
+      const telemetry = res?.telemetry || {};
       const interactionPayload = {
         verbatim_text: q,
         detected_is_verbatim: Boolean(extraction),
-        encoded_patch: extraction,
+        encoded_patch: extraction || (createdTicket ? { ticket_code: createdTicket.ticketCode } : {}),
         assistant_reply: replyText,
         account_id: extraction?.account_id || selectedAccountId || null,
         need_center_id: extraction?.need_center_id || null,
         confidence: extraction?.confidence ?? 1,
-        applied: false
+        applied: false,
+        intent_type: telemetry.intent_type || res?.intent || "chat",
+        topic_tags: telemetry.topic_tags || [],
+        response_time_ms: telemetry.response_time_ms,
+        model_used: telemetry.model_used || res?.engineUsed || "local"
       };
 
       onLogInteraction?.(interactionPayload);
 
-      insertSalesiaInteractionToSupabase(interactionPayload).catch(() => {
-        // non-blocking background log
-      });
+      insertSalesiaInteractionToSupabase(interactionPayload)
+        .then((dbRes: any) => {
+          const dbId =
+            dbRes?.ok && Array.isArray(dbRes.data) && dbRes.data[0]?.id
+              ? dbRes.data[0].id
+              : null;
+          if (dbId !== null) {
+            setMessages((prev) =>
+              prev.map((m) => (m.id === assistantMsgId ? { ...m, interactionId: dbId } : m))
+            );
+          }
+        })
+        .catch(() => {
+          // non-blocking background log
+        });
     } catch (err: any) {
       setMessages((prev) => [
         ...prev,
@@ -428,23 +574,61 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
     sendMessage(input);
   };
 
+  const filteredTickets = tickets.filter((t) => {
+    if (ticketFilter === "open") return t.status === "open" || t.status === "triaged";
+    if (ticketFilter === "in_progress") return t.status === "in_progress";
+    if (ticketFilter === "closed") return t.status === "resolved" || t.status === "wont_fix";
+    return true;
+  });
+
   return (
     <div className="flex flex-col h-[calc(100dvh-12rem)] max-h-[calc(100dvh-12rem)] lg:h-[calc(100vh-8.5rem)] lg:max-h-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
-      {/* Header */}
-      <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2.5 shrink-0">
-        <div className="w-8 h-8 rounded-lg bg-sky-100 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
-          <Bot className="w-4 h-4" />
+      {/* Header with Compact Tab Switcher */}
+      <div className="px-3.5 sm:px-5 py-2.5 sm:py-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <div className="w-8 h-8 rounded-lg bg-sky-100 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
+            <Bot className="w-4 h-4" />
+          </div>
+          <div className="min-w-0">
+            <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
+              Salesia AI Copilot
+            </h3>
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate hidden sm:block">
+              Senior Sales Coach &amp; Account Strategist
+            </p>
+          </div>
         </div>
-        <div className="min-w-0">
-          <h3 className="text-sm font-bold text-slate-900 dark:text-white truncate">
-            Salesia AI Copilot
-          </h3>
-          <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-            Senior Sales Coach &amp; Account Strategist
-          </p>
+
+        <div className="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shrink-0">
+          <button
+            type="button"
+            onClick={() => setActiveTab("chat")}
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              activeTab === "chat"
+                ? "bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            <MessageSquare className="w-3.5 h-3.5" />
+            <span>Chat</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("tickets")}
+            className={`inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+              activeTab === "tickets"
+                ? "bg-white dark:bg-slate-900 text-sky-600 dark:text-sky-400 shadow-sm"
+                : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+            }`}
+          >
+            <Ticket className="w-3.5 h-3.5" />
+            <span>Segnalazioni ({tickets.length})</span>
+          </button>
         </div>
       </div>
 
+      {activeTab === "chat" ? (
+        <>
       {/* Messages Area */}
       <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-3.5">
         {messages.map((m) => {
@@ -466,6 +650,78 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
               >
                 {m.role === "assistant" ? <FormattedMessage text={m.text} /> : m.text}
               </div>
+
+              {m.role === "assistant" && m.id !== "welcome" && (
+                <div className="mt-1 flex items-center gap-1 px-1">
+                  <button
+                    type="button"
+                    aria-label="Risposta utile"
+                    title="Risposta utile"
+                    onClick={() => handleMessageFeedback(m, 1)}
+                    className={`p-1 rounded-md transition-colors ${
+                      m.feedback === 1
+                        ? "text-emerald-600 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60"
+                        : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <ThumbsUp className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    aria-label="Risposta non utile"
+                    title="Risposta non utile"
+                    onClick={() => handleMessageFeedback(m, -1)}
+                    className={`p-1 rounded-md transition-colors ${
+                      m.feedback === -1
+                        ? "text-rose-600 dark:text-rose-400 bg-rose-50 dark:bg-rose-950/60"
+                        : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                    }`}
+                  >
+                    <ThumbsDown className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+
+              {m.ticket && (
+                <div className="mt-2 w-full max-w-[95%] sm:max-w-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 rounded-xl p-3.5 text-xs space-y-2">
+                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                    <div className="flex items-center gap-1.5 font-bold text-amber-800 dark:text-amber-300">
+                      <Ticket className="w-4 h-4 shrink-0" />
+                      <span>Ticket Registrato ({m.ticket.ticketCode})</span>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                        m.ticket.type === "bug"
+                          ? "bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                          : "bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border-sky-200 dark:border-sky-800"
+                      }`}
+                    >
+                      {m.ticket.type === "bug" ? (
+                        <Bug className="w-3 h-3" />
+                      ) : (
+                        <Lightbulb className="w-3 h-3" />
+                      )}
+                      {m.ticket.type === "bug" ? "Bug" : "Evolutiva"}
+                    </span>
+                  </div>
+                  <p className="text-slate-700 dark:text-slate-300 font-medium">
+                    {m.ticket.title}
+                  </p>
+                  <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Area: {m.ticket.area} · Priorità: {m.ticket.severity}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setActiveTab("tickets")}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-[11px] font-semibold transition-colors"
+                    >
+                      Vai a Segnalazioni
+                      <ArrowRight className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {ext && (
                 <div className="mt-2 w-full max-w-[95%] sm:max-w-xl bg-slate-50 dark:bg-slate-950/70 border border-sky-200 dark:border-sky-900/60 rounded-xl p-3.5 text-xs space-y-3">
@@ -718,6 +974,155 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
           </button>
         </form>
       </div>
+        </>
+      ) : (
+        <div className="flex-1 overflow-y-auto p-3.5 sm:p-5 space-y-4">
+          {/* Status Filter Pills */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+              {(
+                [
+                  { id: "all", label: "Tutti" },
+                  { id: "open", label: "Aperti" },
+                  { id: "in_progress", label: "In Lavorazione" },
+                  { id: "closed", label: "Chiusi" }
+                ] as { id: TicketFilter; label: string }[]
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setTicketFilter(f.id)}
+                  className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                    ticketFilter === f.id
+                      ? "bg-sky-600 text-white border-sky-600"
+                      : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-700"
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] text-slate-500 dark:text-slate-400">
+              {filteredTickets.length} segnalazion{filteredTickets.length === 1 ? "e" : "i"}
+            </span>
+          </div>
+
+          {filteredTickets.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 p-6 text-center space-y-2">
+              <Ticket className="w-7 h-7 mx-auto text-slate-400" />
+              <p className="text-xs sm:text-sm font-semibold text-slate-700 dark:text-slate-300">
+                Nessuna segnalazione in questa vista
+              </p>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                Scrivi in chat un problema (es. &ldquo;non riesco a cercare per partita iva&rdquo;) o una richiesta evolutiva (es. &ldquo;vorrei esportare...&rdquo;) per aprire automaticamente un ticket.
+              </p>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredTickets.map((t) => {
+                const statusMeta = TICKET_STATUS_META[t.status] || TICKET_STATUS_META.open;
+                return (
+                  <div
+                    key={t.id}
+                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-3.5 sm:p-4 space-y-3"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-mono text-xs font-bold text-slate-800 dark:text-slate-100">
+                          {t.ticketCode}
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                            t.type === "bug"
+                              ? "bg-rose-100 text-rose-800 dark:bg-rose-950/70 dark:text-rose-300 border-rose-200 dark:border-rose-800"
+                              : "bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border-sky-200 dark:border-sky-800"
+                          }`}
+                        >
+                          {t.type === "bug" ? (
+                            <Bug className="w-3 h-3" />
+                          ) : (
+                            <Lightbulb className="w-3 h-3" />
+                          )}
+                          {t.type === "bug" ? "Bug" : "Evolutiva"}
+                        </span>
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ${statusMeta.badgeClass}`}
+                        >
+                          {statusMeta.label}
+                        </span>
+                      </div>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        {t.area} · {t.severity}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1">
+                      <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                        {t.title}
+                      </h4>
+                      <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {t.description}
+                      </p>
+                    </div>
+
+                    {/* Feedback Team 2° Livello & Azione Eseguita */}
+                    <div className="rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-3 space-y-1.5">
+                      <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-600 dark:text-slate-300">
+                        <ShieldCheck className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                        <span>Feedback Team 2° Livello &amp; Azione Eseguita</span>
+                      </div>
+                      {t.l2Feedback || t.resolutionAction ? (
+                        <div className="space-y-1 text-xs text-slate-700 dark:text-slate-300">
+                          {t.l2Feedback && (
+                            <p>
+                              <strong className="font-semibold">Feedback L2:</strong>{" "}
+                              {t.l2Feedback}
+                            </p>
+                          )}
+                          {t.resolutionAction && (
+                            <p>
+                              <strong className="font-semibold">Azione eseguita:</strong>{" "}
+                              {t.resolutionAction}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="text-[11px] text-slate-400 italic">
+                          In attesa di analisi e riscontro da parte del Team 2° Livello.
+                        </p>
+                      )}
+                    </div>
+
+                    {/* Timeline Transizioni */}
+                    {Array.isArray(t.events) && t.events.length > 0 && (
+                      <div className="space-y-1.5 pt-1">
+                        <div className="flex items-center gap-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          <Clock className="w-3 h-3" />
+                          <span>Timeline transizioni</span>
+                        </div>
+                        <div className="space-y-1 pl-2 border-l-2 border-slate-200 dark:border-slate-700">
+                          {t.events.map((ev) => (
+                            <div
+                              key={ev.id}
+                              className="text-[11px] text-slate-600 dark:text-slate-300 flex flex-wrap items-baseline gap-x-1.5"
+                            >
+                              <span className="font-semibold text-slate-800 dark:text-slate-100">
+                                {ev.fromStatus ? `${ev.fromStatus} → ${ev.toStatus}` : ev.toStatus}
+                              </span>
+                              <span className="text-slate-400">({ev.actor})</span>
+                              {ev.note && <span>— {ev.note}</span>}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 };

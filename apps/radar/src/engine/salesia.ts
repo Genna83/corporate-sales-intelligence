@@ -14,6 +14,145 @@ import {
   hasAccountSponsor
 } from "./kpi";
 import { findSimilarAccounts } from "./similarity";
+import type {
+  SupportTicket,
+  TicketArea,
+  TicketEvent,
+  TicketSeverity,
+  TicketStatus,
+  TicketType
+} from "../types/domain";
+
+export const TICKET_TRANSITIONS: Record<TicketStatus, TicketStatus[]> = {
+  open: ["triaged", "in_progress", "wont_fix"],
+  triaged: ["in_progress", "resolved", "wont_fix"],
+  in_progress: ["resolved", "wont_fix"],
+  resolved: [],
+  wont_fix: []
+};
+
+export function transitionTicketStatus(
+  ticket: SupportTicket,
+  toStatus: TicketStatus,
+  actor: string,
+  note: string,
+  l2Feedback?: string,
+  resolutionAction?: string
+): { ticket: SupportTicket; event: TicketEvent } {
+  const allowed = TICKET_TRANSITIONS[ticket.status] || [];
+  if (!allowed.includes(toStatus)) {
+    throw new Error(`Invalid ticket status transition: ${ticket.status} -> ${toStatus}`);
+  }
+  const now = new Date().toISOString();
+  const event: TicketEvent = {
+    id: `evt_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+    ticketId: ticket.id,
+    fromStatus: ticket.status,
+    toStatus,
+    actor: actor || "system",
+    note: note || "",
+    createdAt: now
+  };
+  const updatedTicket: SupportTicket = {
+    ...ticket,
+    status: toStatus,
+    updatedAt: now,
+    ...(l2Feedback !== undefined ? { l2Feedback } : {}),
+    ...(resolutionAction !== undefined ? { resolutionAction } : {}),
+    events: [...(ticket.events || []), event]
+  };
+  return { ticket: updatedTicket, event };
+}
+
+const SUPPORT_BUG_REGEX =
+  /\b(non\s+riesco\s+a|bug|errore|non\s+funziona|si\s+blocca|crash|anomalia|rotto|sbagliato|problema\s+(?:con|di|nel|nella|sul|sulla)|segnalo)\b/i;
+
+const SUPPORT_ENHANCEMENT_REGEX =
+  /\b(vorrei|evolutiva|aggiungere|miglioria|migliorare|funzionalit[àa]|esportare|nuova\s+feature|richiesta\s+di\s+modifica|sarebbe\s+utile)\b/i;
+
+export function detectSupportIntent(text: string): boolean {
+  const clean = (text || "").trim();
+  if (!clean) return false;
+  const isB2BVerbatim =
+    /\b(ho parlato|meeting|call|incontrato|riferisce|usa cribis|usa d&b|cash\s*flow|cashflow|credit\s*risk|esg|aml)\b/i.test(
+      clean
+    ) &&
+    !/\b(bug|errore|non\s+funziona|evolutiva|non\s+riesco\s+a\s+(?:cercare|ricercare|filtrare|salvare|esportare|aprire|vedere))\b/i.test(
+      clean
+    );
+  if (isB2BVerbatim) return false;
+  return SUPPORT_BUG_REGEX.test(clean) || SUPPORT_ENHANCEMENT_REGEX.test(clean);
+}
+
+function detectTicketArea(textLower: string): TicketArea {
+  if (/\b(cercare|ricerca|ricercare|partita\s*iva|p\.?\s*iva|filtro|filtrare|search)\b/i.test(textLower)) {
+    return "search";
+  }
+  if (/\b(mobile|smartphone|schermo|responsive|layout|pulsante|bottone|tab|menu|ui|grafica)\b/i.test(textLower)) {
+    return "ui_mobile";
+  }
+  if (/\b(salesia|chat|assistente|vocale|microfono|verbatim|ai)\b/i.test(textLower)) {
+    return "salesia";
+  }
+  if (/\b(sync|sincronizz|supabase|salva|salvataggio|caricamento|dati|export|esportare|csv|excel|json)\b/i.test(textLower)) {
+    return "data_sync";
+  }
+  if (/\b(radar|dashboard|kpi|matrice|archetipo|similarit|opportunità)\b/i.test(textLower)) {
+    return "radar";
+  }
+  return "other";
+}
+
+export interface SupportTicketDraft {
+  type: TicketType;
+  severity: TicketSeverity;
+  area: TicketArea;
+  title: string;
+  description: string;
+  sourceMessage: string;
+  topicTags: string[];
+}
+
+export function extractSupportTicket(text: string): SupportTicketDraft {
+  const clean = (text || "").trim();
+  const lower = clean.toLowerCase();
+
+  const isBug = SUPPORT_BUG_REGEX.test(lower);
+  const type: TicketType = isBug ? "bug" : "enhancement";
+
+  let severity: TicketSeverity = isBug ? "medium" : "low";
+  if (/\b(bloccante|critico|impossibile|crash|non\s+si\s+apre|data\s+loss|pers[io])\b/i.test(lower)) {
+    severity = "critical";
+  } else if (/\b(non\s+riesco|non\s+funziona|errore|urgente)\b/i.test(lower)) {
+    severity = "high";
+  } else if (/\b(evolutiva|vorrei|miglioria|aggiungere|esportare)\b/i.test(lower)) {
+    severity = "medium";
+  }
+
+  const area = detectTicketArea(lower);
+  const normalized = clean.replace(/\s+/g, " ");
+  const title = normalized.length > 72 ? `${normalized.slice(0, 69)}...` : normalized;
+
+  const topicTags: string[] = [type, area];
+  if (severity === "high" || severity === "critical") {
+    topicTags.push(`severity:${severity}`);
+  }
+
+  return {
+    type,
+    severity,
+    area,
+    title: title || (type === "bug" ? "Segnalazione anomalia" : "Richiesta evolutiva"),
+    description: clean,
+    sourceMessage: clean,
+    topicTags
+  };
+}
+
+function buildSupportTicketReply(draft: SupportTicketDraft): string {
+  const tipoLabel = draft.type === "bug" ? "Bug / Anomalia" : "Evolutiva / Miglioria";
+  return `Ho registrato e classificato la tua segnalazione come **${tipoLabel}** (area \`${draft.area}\`, priorità \`${draft.severity}\`). La trovi subito nella sezione **Segnalazioni** per seguirne lo stato e il feedback del team di 2° livello.`;
+}
 
 const GENERIC_LEGAL_TOKENS = new Set([
   "spa",
@@ -153,6 +292,10 @@ export function classifySalesiaIntent(inputText, accounts = [], selectedAccountI
   const text = (inputText || "").trim();
   const lower = text.toLowerCase();
   if (!text) return "chat";
+
+  if (detectSupportIntent(text)) {
+    return "support";
+  }
 
   const isQuestion =
     /^\s*(quali|chi|come|quanti|quanto|dammi|mostra|elenca|riassumi|sintetizza|spiegami|cosa|priorit)/i.test(
@@ -828,6 +971,13 @@ export async function processSalesiaMessage(
   chatHistory = [],
   interactions = []
 ) {
+  const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+  const getElapsedMs = () =>
+    Math.max(
+      1,
+      Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0)
+    );
+
   try {
     const llmJson = await callSalesiaEdgeFunction(
       text,
@@ -837,6 +987,40 @@ export async function processSalesiaMessage(
       chatHistory,
       interactions
     );
+    const responseTimeMs = getElapsedMs();
+    const modelUsed = llmJson?.model_used || "gemini-3.5-flash-lite";
+
+    if (llmJson?.intent === "support") {
+      const fallbackDraft = extractSupportTicket(text);
+      const ticketDraft: SupportTicketDraft = {
+        type: llmJson.ticket_type === "bug" || llmJson.ticket_type === "enhancement"
+          ? llmJson.ticket_type
+          : fallbackDraft.type,
+        severity: llmJson.ticket_severity || fallbackDraft.severity,
+        area: llmJson.ticket_area || fallbackDraft.area,
+        title: llmJson.ticket_title || fallbackDraft.title,
+        description: llmJson.ticket_description || fallbackDraft.description,
+        sourceMessage: text,
+        topicTags: Array.isArray(llmJson.topic_tags) && llmJson.topic_tags.length > 0
+          ? llmJson.topic_tags
+          : fallbackDraft.topicTags
+      };
+      return {
+        engineUsed: modelUsed,
+        fallbackUsed: false,
+        intent: "support",
+        extraction: null,
+        ticketDraft,
+        reply: llmJson.reply || llmJson.assistant_reply || buildSupportTicketReply(ticketDraft),
+        telemetry: {
+          intent_type: "support",
+          topic_tags: ticketDraft.topicTags,
+          response_time_ms: responseTimeMs,
+          model_used: modelUsed
+        }
+      };
+    }
+
     const isVerbatim = Boolean(
       llmJson?.is_verbatim !== undefined
         ? llmJson.is_verbatim
@@ -882,26 +1066,42 @@ export async function processSalesiaMessage(
       };
 
       return {
-        engineUsed: "gemini-2.5-flash-lite",
+        engineUsed: modelUsed,
         fallbackUsed: false,
         intent: "verbatim",
         extraction,
-        reply: llmJson.reply || llmJson.assistant_reply || buildNaturalVerbatimReply(extraction)
+        reply: llmJson.reply || llmJson.assistant_reply || buildNaturalVerbatimReply(extraction),
+        telemetry: {
+          intent_type: "verbatim",
+          topic_tags: Array.isArray(llmJson.topic_tags)
+            ? llmJson.topic_tags
+            : extraction.need_center_name
+              ? [extraction.need_center_name]
+              : [],
+          response_time_ms: responseTimeMs,
+          model_used: modelUsed
+        }
       };
     }
 
     return {
-      engineUsed: "gemini-2.5-flash-lite",
+      engineUsed: modelUsed,
       fallbackUsed: false,
       intent: "chat",
       extraction: null,
       reply:
         llmJson.reply ||
         llmJson.assistant_reply ||
-        generateSalesiaChatReply(text, accounts, battlecards, selectedAccountId)
+        generateSalesiaChatReply(text, accounts, battlecards, selectedAccountId),
+      telemetry: {
+        intent_type: "chat",
+        topic_tags: Array.isArray(llmJson.topic_tags) ? llmJson.topic_tags : [],
+        response_time_ms: responseTimeMs,
+        model_used: modelUsed
+      }
     };
   } catch (_err) {
-    const localRes = runLocalSalesia(text, accounts, selectedAccountId, battlecards);
+    const localRes = runLocalSalesia(text, accounts, selectedAccountId, battlecards, getElapsedMs());
     return {
       ...localRes,
       fallbackUsed: true
@@ -909,8 +1109,32 @@ export async function processSalesiaMessage(
   }
 }
 
-function runLocalSalesia(text, accounts, selectedAccountId, battlecards) {
+function runLocalSalesia(
+  text,
+  accounts,
+  selectedAccountId,
+  battlecards,
+  responseTimeMs = 1
+) {
   const intent = classifySalesiaIntent(text, accounts, selectedAccountId);
+  if (intent === "support") {
+    const ticketDraft = extractSupportTicket(text);
+    return {
+      engineUsed: "local",
+      fallbackUsed: false,
+      intent: "support",
+      extraction: null,
+      ticketDraft,
+      reply: buildSupportTicketReply(ticketDraft),
+      telemetry: {
+        intent_type: "support",
+        topic_tags: ticketDraft.topicTags,
+        response_time_ms: responseTimeMs,
+        model_used: "local"
+      }
+    };
+  }
+
   if (intent === "verbatim") {
     const extraction = extractSalesiaUpdate(text, accounts, selectedAccountId);
     return {
@@ -918,7 +1142,13 @@ function runLocalSalesia(text, accounts, selectedAccountId, battlecards) {
       fallbackUsed: false,
       intent: "verbatim",
       extraction,
-      reply: buildNaturalVerbatimReply(extraction)
+      reply: buildNaturalVerbatimReply(extraction),
+      telemetry: {
+        intent_type: "verbatim",
+        topic_tags: extraction.need_center_name ? [extraction.need_center_name] : [],
+        response_time_ms: responseTimeMs,
+        model_used: "local"
+      }
     };
   }
 
@@ -927,13 +1157,23 @@ function runLocalSalesia(text, accounts, selectedAccountId, battlecards) {
     fallbackUsed: false,
     intent: "chat",
     extraction: null,
-    reply: generateSalesiaChatReply(text, accounts, battlecards, selectedAccountId)
+    reply: generateSalesiaChatReply(text, accounts, battlecards, selectedAccountId),
+    telemetry: {
+      intent_type: "chat",
+      topic_tags: [],
+      response_time_ms: responseTimeMs,
+      model_used: "local"
+    }
   };
 }
 
 if (typeof window !== "undefined") {
   window.SalesiaEngine = {
     SALESIA_EDGE_FUNCTION_URL,
+    TICKET_TRANSITIONS,
+    transitionTicketStatus,
+    detectSupportIntent,
+    extractSupportTicket,
     extractMentionedCompanyName,
     classifySalesiaIntent,
     extractSalesiaUpdate,

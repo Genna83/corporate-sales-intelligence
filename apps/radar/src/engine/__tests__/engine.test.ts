@@ -41,7 +41,11 @@ import {
   applySalesiaPatch,
   generateSalesiaChatReply,
   processSalesiaMessage,
-  selectSmartAccountsForLlm
+  selectSmartAccountsForLlm,
+  detectSupportIntent,
+  extractSupportTicket,
+  transitionTicketStatus,
+  TICKET_TRANSITIONS
 } from "../salesia";
 import {
   SUPABASE_CONFIG,
@@ -52,7 +56,11 @@ import {
   mapSnapshotToDb,
   mapDbToSnapshot,
   mapSalesiaInteractionToDb,
-  fetchAllAccountsFromSupabase
+  fetchAllAccountsFromSupabase,
+  fetchSupportTickets,
+  upsertSupportTicket,
+  insertTicketEvent,
+  updateSalesiaInteractionFeedback
 } from "../supabaseClient";
 import {
   classifyArchetype,
@@ -1053,4 +1061,195 @@ describe("Similarity & Archetype Engine", () => {
   });
 });
 
+// ============================================================================
+// 8. SUPPORT TICKET MANAGEMENT & SALESIA ANALYTICS
+// ============================================================================
+describe("Support Ticket Management & Salesia Analytics", () => {
+  it("detectSupportIntent classifies bug/enhancement requests and avoids false positives on B2B verbatim/chat", () => {
+    expect(detectSupportIntent("Non riesco a ricercare per partita iva nella barra in alto")).toBe(true);
+    expect(detectSupportIntent("Segnalo un bug: il filtro su mobile non funziona")).toBe(true);
+    expect(detectSupportIntent("Vorrei esportare la lista opportunità in Excel")).toBe(true);
+    expect(detectSupportIntent("Evolutiva: aggiungere filtro per provincia")).toBe(true);
+
+    // Non-support messages
+    expect(detectSupportIntent("Quali account sono a rischio churn?")).toBe(false);
+    expect(
+      detectSupportIntent("Ho parlato con Rossi SpA, hanno problemi di cash flow e usano Cribis")
+    ).toBe(false);
+    expect(classifySalesiaIntent("Non riesco a salvare la nota, errore")).toBe("support");
+  });
+
+  it("extractSupportTicket extracts type, severity, area, title, and topicTags", () => {
+    const bugTicket = extractSupportTicket("Non riesco a ricercare per partita iva nella search");
+    expect(bugTicket.type).toBe("bug");
+    expect(bugTicket.severity).toBe("high");
+    expect(bugTicket.area).toBe("search");
+    expect(bugTicket.title).toContain("Non riesco a ricercare");
+    expect(bugTicket.topicTags).toContain("bug");
+    expect(bugTicket.topicTags).toContain("search");
+
+    const enhTicket = extractSupportTicket("Vorrei esportare i KPI dalla dashboard radar");
+    expect(enhTicket.type).toBe("enhancement");
+    expect(enhTicket.area).toBe("data_sync");
+    expect(enhTicket.topicTags).toContain("enhancement");
+  });
+
+  it("transitionTicketStatus enforces TICKET_TRANSITIONS state machine and appends events", () => {
+    expect(TICKET_TRANSITIONS.open).toContain("triaged");
+    expect(TICKET_TRANSITIONS.resolved).toEqual([]);
+    expect(TICKET_TRANSITIONS.wont_fix).toEqual([]);
+
+    const baseTicket = {
+      id: "tkt_1",
+      ticketCode: "TKT-000001",
+      type: "bug" as const,
+      severity: "high" as const,
+      area: "search" as const,
+      title: "Ricerca P.IVA non funziona",
+      description: "Non riesco a cercare per partita iva",
+      sourceMessage: "Non riesco a cercare per partita iva",
+      status: "open" as const,
+      l2Feedback: null,
+      resolutionAction: null,
+      createdBy: "KAM",
+      createdAt: "2026-12-05T10:00:00Z",
+      updatedAt: "2026-12-05T10:00:00Z",
+      events: []
+    };
+
+    const r1 = transitionTicketStatus(baseTicket, "triaged", "L2_support", "Preso in carico");
+    expect(r1.ticket.status).toBe("triaged");
+    expect(r1.ticket.events?.length).toBe(1);
+    expect(r1.event.fromStatus).toBe("open");
+    expect(r1.event.toStatus).toBe("triaged");
+
+    const r2 = transitionTicketStatus(
+      r1.ticket,
+      "in_progress",
+      "dev_team",
+      "Fix in sviluppo"
+    );
+    expect(r2.ticket.status).toBe("in_progress");
+
+    const r3 = transitionTicketStatus(
+      r2.ticket,
+      "resolved",
+      "dev_team",
+      "Rilasciato in prod",
+      "Verificato su P.IVA 11 cifre",
+      "Aggiunto campo piva al filtro Header"
+    );
+    expect(r3.ticket.status).toBe("resolved");
+    expect(r3.ticket.l2Feedback).toBe("Verificato su P.IVA 11 cifre");
+    expect(r3.ticket.resolutionAction).toBe("Aggiunto campo piva al filtro Header");
+    expect(r3.ticket.events?.length).toBe(3);
+
+    // Invalid transitions throw
+    expect(() =>
+      transitionTicketStatus(r3.ticket, "open", "KAM", "Riapertura non consentita")
+    ).toThrow(/Invalid ticket status transition/);
+  });
+
+  it("processSalesiaMessage handles support intent offline with telemetry and mapSalesiaInteractionToDb preserves _telemetry", async () => {
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new Error("offline");
+    }) as any;
+
+    try {
+      const res: any = await processSalesiaMessage(
+        "Non riesco a cercare per partita iva",
+        [],
+        null
+      );
+      expect(res.intent).toBe("support");
+      expect(res.fallbackUsed).toBe(true);
+      expect(res.ticketDraft).toBeDefined();
+      expect(res.ticketDraft.type).toBe("bug");
+      expect(res.telemetry.intent_type).toBe("support");
+      expect(res.telemetry.response_time_ms).toBeGreaterThanOrEqual(1);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+
+    const dbPayload = mapSalesiaInteractionToDb({
+      verbatim_text: "Non riesco a cercare",
+      intent_type: "support",
+      topic_tags: ["bug", "search"],
+      response_time_ms: 42,
+      model_used: "local",
+      encoded_patch: { ticket_code: "TKT-123456" }
+    });
+    expect(dbPayload.encoded_patch._telemetry).toEqual({
+      intent_type: "support",
+      topic_tags: ["bug", "search"],
+      response_time_ms: 42,
+      model_used: "local"
+    });
+  });
+
+  it("fetchSupportTickets, upsertSupportTicket, insertTicketEvent, updateSalesiaInteractionFeedback fall back transparently to localStorage", async () => {
+    const storeMap = new Map<string, string>();
+    const origLS = (globalThis as any).localStorage;
+    const origFetch = globalThis.fetch;
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => storeMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storeMap.set(k, v);
+      }
+    };
+    globalThis.fetch = (async () => ({
+      ok: false,
+      status: 404,
+      text: async () => "Not Found"
+    })) as any;
+
+    try {
+      const ticket = {
+        id: "tkt_ls_1",
+        ticketCode: "TKT-999001",
+        type: "enhancement" as const,
+        severity: "medium" as const,
+        area: "radar" as const,
+        title: "Vorrei filtro per cluster",
+        description: "Vorrei filtro per cluster nella vista Radar",
+        sourceMessage: "Vorrei filtro per cluster",
+        status: "open" as const,
+        createdBy: "KAM",
+        createdAt: "2026-12-05T12:00:00Z",
+        updatedAt: "2026-12-05T12:00:00Z",
+        events: []
+      };
+
+      const upRes = await upsertSupportTicket(ticket);
+      expect(upRes.ok).toBe(true);
+      expect(upRes.source).toBe("localStorage");
+
+      const evRes = await insertTicketEvent({
+        id: "evt_ls_1",
+        ticketId: "tkt_ls_1",
+        fromStatus: null,
+        toStatus: "open",
+        actor: "salesia_ai",
+        note: "Creato",
+        createdAt: "2026-12-05T12:00:00Z"
+      });
+      expect(evRes.ok).toBe(true);
+
+      const listRes = await fetchSupportTickets();
+      expect(listRes.ok).toBe(true);
+      expect(listRes.source).toBe("localStorage");
+      expect(listRes.data.length).toBe(1);
+      expect(listRes.data[0].events?.length).toBe(1);
+
+      const fbRes = await updateSalesiaInteractionFeedback("msg_1", 1);
+      expect(fbRes.ok).toBe(true);
+      expect(fbRes.source).toBe("localStorage");
+      expect(fbRes.data.rating).toBe(1);
+    } finally {
+      (globalThis as any).localStorage = origLS;
+      globalThis.fetch = origFetch;
+    }
+  });
+});
 

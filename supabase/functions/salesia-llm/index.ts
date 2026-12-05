@@ -82,13 +82,21 @@ Conosci profondamente:
 ${dbContext}
 
 COMPITO:
-Analizza il messaggio del KAM (tenendo conto della chatHistory) e stabilisci se è:
-- UN VERBATIM COMMERCIALE (detected_is_verbatim: true): il KAM sta riportando note di call, email, meeting, feedback o aggiornamenti su un cliente/need center. Estrai tutti i campi strutturati per aggiornare la matrice.
-  - Regola account: se il KAM nomina un'azienda NON presente in accounts, NON associarla a un altro account; imposta account_id: null, is_new_account: true e proposed_account_name con il nome dell'azienda.
-- UNA DOMANDA / RICHIESTA DI COACHING / CHAT (detected_is_verbatim: false): il KAM chiede analisi di portafoglio, priorità, preparazione call/email/pitch, strategie su account specifici o battlecard.
-  - Genera un "assistant_reply" ricco, specifico, autorevole e 100% data-driven: cita nomi reali di account, valori in €, %, date di rinnovo, referenti/livelli L1-L2-L3, diagnosi, archetipo/gemelli da \`similarityContext\` (se presente) e battlecard di settore prese dal DB. Mai risposte generiche o preconfezionate.
+Analizza il messaggio del KAM (tenendo conto della chatHistory) e stabilisci in quale dei 3 intent ricade:
+1. UN VERBATIM COMMERCIALE (intent: "verbatim", detected_is_verbatim: true): il KAM sta riportando note di call, email, meeting, feedback o aggiornamenti su un cliente/need center. Estrai tutti i campi strutturati per aggiornare la matrice.
+   - Regola account: se il KAM nomina un'azienda NON presente in accounts, NON associarla a un altro account; imposta account_id: null, is_new_account: true e proposed_account_name con il nome dell'azienda.
+   - Imposta i campi ticket_* a null.
+2. UNA DOMANDA / RICHIESTA DI COACHING / CHAT (intent: "chat", detected_is_verbatim: false): il KAM chiede analisi di portafoglio, priorità, preparazione call/email/pitch, strategie su account specifici o battlecard.
+   - Genera un "assistant_reply" ricco, specifico, autorevole e 100% data-driven: cita nomi reali di account, valori in €, %, date di rinnovo, referenti/livelli L1-L2-L3, diagnosi, archetipo/gemelli da \`similarityContext\` (se presente) e battlecard di settore prese dal DB. Mai risposte generiche o preconfezionate.
+   - Imposta i campi verbatim e ticket_* a null (is_new_account: false).
+3. UNA SEGNALAZIONE DI SUPPORTO / BUG O RICHIESTA EVOLUTIVA (intent: "support", detected_is_verbatim: false): il KAM segnala un bug/anomalia UI o dati (es. "non riesco a ricercare per partita iva", "errore in schermata", "non funziona su mobile") oppure propone un'evolutiva/miglioria applicativa (es. "vorrei esportare...", "sarebbe utile aggiungere...").
+   - Classifica ticket_type ("bug" | "enhancement"), ticket_severity ("low" | "medium" | "high" | "critical"), ticket_area ("search" | "ui_mobile" | "salesia" | "data_sync" | "radar" | "other"), ticket_title (titolo sintetico max 80 caratteri) e ticket_description (descrizione chiara e azionabile per il team di 2° livello).
+   - Imposta tutti i campi verbatim a null (is_new_account: false).
+   - In "assistant_reply", conferma all'utente che la segnalazione è stata presa in carico e classificata (specificando chiaramente se Bug o Evolutiva) ed è visibile nel tab **Segnalazioni**.
 
-VALORI AMMESSI PER I CAMPI STRUTTURATI (quando detected_is_verbatim: true, altrimenti null):
+In tutti e 3 i casi, popola "topic_tags" con 1-4 tag sintetici (es. ["ricerca_piva", "bug_ui"] oppure ["rinnovo", "cross_selling"]).
+
+VALORI AMMESSI PER I CAMPI STRUTTURATI (quando intent === "verbatim", altrimenti null):
 - ancoraggio: "L1 Attivo (C-Level)" | "L2 Attivo (Decision Maker)" | "Solo L3 - Inesplorato sopra" | "Solo L3 - Bloccati dal contatto" | "Vuoto - Inesplorato" | "Vuoto - Rifiuto Diretto"
 - qualitaPivot: "⭐ Sponsor / Pivot" | "Neutrale / Ricettivo" | "Transazionale / Freddo" | "Ostile / Sponsor Competitor" | "N/A"
 - statoNeed: "1. Progetto Aperto / Urgenza" | "2. Pain Latente" | "3. Need Assente" | "4. Ignoto"
@@ -97,6 +105,7 @@ VALORI AMMESSI PER I CAMPI STRUTTURATI (quando detected_is_verbatim: true, altri
 
 Rispondi ESCLUSIVAMENTE in JSON valido con questo schema esatto:
 {
+  "intent": "verbatim" | "chat" | "support",
   "detected_is_verbatim": boolean,
   "account_id": string | null,
   "is_new_account": boolean,
@@ -111,6 +120,12 @@ Rispondi ESCLUSIVAMENTE in JSON valido con questo schema esatto:
   "tipoMossa": string | null,
   "prossimaAzione": string | null,
   "dataScadenzaAzione": string | null,
+  "ticket_type": "bug" | "enhancement" | null,
+  "ticket_severity": "low" | "medium" | "high" | "critical" | null,
+  "ticket_area": "search" | "ui_mobile" | "salesia" | "data_sync" | "radar" | "other" | null,
+  "ticket_title": string | null,
+  "ticket_description": string | null,
+  "topic_tags": string[],
   "confidence": number,
   "assistant_reply": string
 }`;
@@ -156,9 +171,21 @@ Rispondi ESCLUSIVAMENTE in JSON valido con questo schema esatto:
     const data = await geminiRes.json();
     const rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || "{}";
     const parsed = JSON.parse(rawText);
+    const normalizedIntent =
+      parsed.intent === "verbatim" || parsed.intent === "chat" || parsed.intent === "support"
+        ? parsed.intent
+        : parsed.detected_is_verbatim
+          ? "verbatim"
+          : "chat";
 
     return new Response(
-      JSON.stringify({ ...parsed, model: GEMINI_MODEL }),
+      JSON.stringify({
+        ...parsed,
+        intent: normalizedIntent,
+        detected_is_verbatim: normalizedIntent === "verbatim",
+        topic_tags: Array.isArray(parsed.topic_tags) ? parsed.topic_tags : [],
+        model: GEMINI_MODEL
+      }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err) {
