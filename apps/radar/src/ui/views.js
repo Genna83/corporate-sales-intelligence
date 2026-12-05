@@ -532,7 +532,7 @@ export function renderTab2(state, filteredAccounts) {
                     <span class="text-[11px] text-slate-500 dark:text-slate-400 truncate">${escapeHtml(acc.kamOwner)}</span>
                   </div>
                   <div class="mt-2 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                    <span>ACV: <strong class="font-mono-num text-slate-700 dark:text-slate-200">${formatCurrency(acc.acvCervedAttuale)}</strong></span>
+                    <span>ACV: <strong class="font-mono-num text-slate-700 dark:text-slate-200">${formatCurrency(acc.acvAttuale)}</strong></span>
                   </div>
                   <div class="mt-1.5 w-full h-1.5 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                     <div class="h-full bg-sky-500 rounded-full" style="width: ${Math.min(100, Math.max(0, sow)).toFixed(1)}%"></div>
@@ -583,8 +583,8 @@ export function renderTab2(state, filteredAccounts) {
               <div class="font-mono-num text-sm font-bold text-slate-900 dark:text-white">${escapeHtml(selected.fatturatoAzienda)}</div>
             </div>
             <div class="rounded-lg p-2.5 bg-slate-50 dark:bg-slate-800/60">
-              <div class="text-[11px] text-slate-500 dark:text-slate-400">ACV Cerved</div>
-              <div class="font-mono-num text-sm font-bold text-sky-600 dark:text-sky-400">${formatCurrency(selected.acvCervedAttuale)}</div>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400">ACV Attuale</div>
+              <div class="font-mono-num text-sm font-bold text-sky-600 dark:text-sky-400">${formatCurrency(selected.acvAttuale)}</div>
             </div>
             <div class="rounded-lg p-2.5 bg-slate-50 dark:bg-slate-800/60">
               <div class="text-[11px] text-slate-500 dark:text-slate-400">Share of Wallet</div>
@@ -855,7 +855,7 @@ export function renderTab3(filteredAccounts) {
           "Risolvi →",
           "bg-rose-600 hover:bg-rose-500 text-white",
           (item) => `
-            <div class="text-[11px] text-slate-600 dark:text-slate-300">ACV: <strong class="font-mono-num">${formatCurrency(item.account.acvCervedAttuale)}</strong></div>
+            <div class="text-[11px] text-slate-600 dark:text-slate-300">ACV: <strong class="font-mono-num">${formatCurrency(item.account.acvAttuale)}</strong></div>
             <p class="text-[11px] text-slate-500 dark:text-slate-400">${escapeHtml(item.diagnosis.advice)}</p>
           `
         )}
@@ -1374,13 +1374,13 @@ export function renderNewAccountModal() {
             </div>
 
             <div>
-              <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">ACV Attuale Cerved (€) *</label>
-              <input name="acvCervedAttuale" type="number" min="0" required placeholder="25000" class="w-full p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono-num text-slate-900 dark:text-white" />
+              <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">ACV Attuale (€) *</label>
+              <input name="acvAttuale" type="number" min="0" required placeholder="25000" class="w-full p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono-num text-slate-900 dark:text-white" />
             </div>
 
             <div>
-              <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Potenziale Stimato Cerved (€) *</label>
-              <input name="potenzialeStimatoCerved" type="number" min="1" required placeholder="90000" class="w-full p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono-num text-slate-900 dark:text-white" />
+              <label class="block font-semibold text-slate-700 dark:text-slate-300 mb-1">Potenziale Stimato (€) *</label>
+              <input name="potenzialeStimato" type="number" min="1" required placeholder="90000" class="w-full p-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 font-mono-num text-slate-900 dark:text-white" />
             </div>
 
             <div>

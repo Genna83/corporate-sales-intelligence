@@ -1,17 +1,15 @@
+# Stage 1: Build
+FROM node:22-alpine AS builder
+WORKDIR /app
+COPY apps/radar/package*.json ./
+RUN npm ci
+COPY apps/radar/ ./
+RUN npm run build
+
+# Stage 2: Runtime Cloud Run
 FROM nginx:1.27-alpine
-
-# Cloud Run injects $PORT (default 8080)
-RUN printf 'server {\n\
-  listen 8080;\n\
-  server_name _;\n\
-  root /usr/share/nginx/html;\n\
-  index index.html;\n\
-  location / {\n\
-    try_files $uri $uri/ /index.html;\n\
-  }\n\
-}\n' > /etc/nginx/conf.d/default.conf
-
-COPY apps/radar/dist/index.html /usr/share/nginx/html/index.html
+COPY apps/radar/nginx.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/dist /usr/share/nginx/html
 
 EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]

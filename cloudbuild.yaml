@@ -34,7 +34,7 @@ steps:
 substitutions:
   _REGION: europe-west1
   _REPO: cloud-run-source-deploy
-  _SERVICE: cerved-whitespace-radar
+  _SERVICE: corporate-whitespace-radar
 
 images:
   - "${_REGION}-docker.pkg.dev/$PROJECT_ID/${_REPO}/${_SERVICE}:$COMMIT_SHA"

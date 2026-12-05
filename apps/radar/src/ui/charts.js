@@ -48,13 +48,13 @@ export function renderAllCharts(filteredAccounts, isDark) {
         labels: data.presidio.labels,
         datasets: [
           {
-            label: "Cerved Avanzato",
-            data: data.presidio.series.cervedAvanzato,
+            label: "Proprietario Avanzato",
+            data: data.presidio.series.proprietarioAvanzato,
             backgroundColor: "#0284c7"
           },
           {
-            label: "Cerved Base",
-            data: data.presidio.series.cervedBase,
+            label: "Proprietario Base",
+            data: data.presidio.series.proprietarioBase,
             backgroundColor: "#38bdf8"
           },
           {
@@ -236,7 +236,7 @@ export function renderAllCharts(filteredAccounts, isDark) {
           "In-House / Excel (Fai da Te)",
           "Competitor (Cribis/D&B)",
           "Completamente Scoperto",
-          "Cerved Attivo"
+          "Presidio Attivo"
         ],
         datasets: [
           {

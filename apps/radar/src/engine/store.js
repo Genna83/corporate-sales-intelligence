@@ -189,7 +189,7 @@ export function createNewAccountObject(formData, nowTs = Date.now()) {
         qualitaPivot: "Transazionale / Freddo",
         statoNeed: "2. Pain Latente",
         painSpecifico: "",
-        presidioAttuale: "Cerved - Base/Parziale",
+        presidioAttuale: "Proprietario - Base/Parziale",
         barrieraLeva: "",
         tipoMossa: "🛡️ DIFESA (Salita a L1/L2)",
         prossimaAzione: "Mappare CFO / Responsabile Crediti per salita a L1/L2",
@@ -202,7 +202,7 @@ export function createNewAccountObject(formData, nowTs = Date.now()) {
       return {
         id: ncId,
         name: ncName,
-        systemTrigger: "🔥 ALTO POTENZIALE (Alert Cerved)",
+        systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)",
         systemTriggerReason: "Obbligo CSRD / Rendicontazione Filiera",
         ancoraggio: "Vuoto - Inesplorato",
         qualitaPivot: "N/A",
@@ -244,8 +244,8 @@ export function createNewAccountObject(formData, nowTs = Date.now()) {
     panierType: formData.panierType,
     fatturatoAzienda: fatturatoStr,
     fatturatoNum,
-    acvCervedAttuale: Number(formData.acvCervedAttuale) || 0,
-    potenzialeStimatoCerved: Number(formData.potenzialeStimatoCerved) || 0,
+    acvAttuale: Number(formData.acvAttuale) || 0,
+    potenzialeStimato: Number(formData.potenzialeStimato) || 0,
     dataScadenzaContratto: dataScadenza,
     citta: formData.citta?.trim() || "Milano (MI)",
     dipendenti: Number(formData.dipendenti) || 150,
@@ -257,7 +257,7 @@ export function createNewAccountObject(formData, nowTs = Date.now()) {
 export function buildExportPayload(accounts) {
   const dateStr = getTodayISO();
   return {
-    filename: `Cerved_Account_Intelligence_${dateStr}.json`,
+    filename: `Corporate_Account_Intelligence_${dateStr}.json`,
     data: {
       exportedAt: new Date().toISOString(),
       appVersion: "2.9",
@@ -350,7 +350,7 @@ export async function syncWithSupabaseMaster(fallbackAccounts) {
 }
 
 if (typeof window !== "undefined") {
-  window.CervedStore = {
+  window.RadarStore = {
     cloneData,
     validateImportedAccounts,
     loadAccounts,

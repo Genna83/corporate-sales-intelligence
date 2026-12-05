@@ -76,7 +76,7 @@ function makeRow(overrides = {}) {
     qualitaPivot: "Neutrale / Ricettivo",
     statoNeed: "2. Pain Latente",
     painSpecifico: "",
-    presidioAttuale: "Cerved - Avanzato",
+    presidioAttuale: "Proprietario - Avanzato",
     barrieraLeva: "",
     tipoMossa: "⏸️ In Pausa / Non prioritario",
     prossimaAzione: "",
@@ -99,8 +99,8 @@ function makeAccount(overrides = {}) {
     panierType: "Top 10 Revenue",
     fatturatoAzienda: "100M €",
     fatturatoNum: 100000000,
-    acvCervedAttuale: 30000,
-    potenzialeStimatoCerved: 120000,
+    acvAttuale: 30000,
+    potenzialeStimato: 120000,
     dataScadenzaContratto: "2027-06-30",
     citta: "Milano (MI)",
     dipendenti: 250,
@@ -114,9 +114,9 @@ function makeAccount(overrides = {}) {
 // 1. KPI FORMULAS (shared_state/rules/kpi_formulas.md)
 // ============================================================================
 test("KPI: computeAccountSoW calculates ratio and handles zero potential", () => {
-  assert.equal(computeAccountSoW({ acvCervedAttuale: 30000, potenzialeStimatoCerved: 120000 }), 25);
-  assert.equal(computeAccountSoW({ acvCervedAttuale: 50000, potenzialeStimatoCerved: 0 }), 0);
-  assert.equal(computeAccountSoW({ acvCervedAttuale: 50000, potenzialeStimatoCerved: -10 }), 0);
+  assert.equal(computeAccountSoW({ acvAttuale: 30000, potenzialeStimato: 120000 }), 25);
+  assert.equal(computeAccountSoW({ acvAttuale: 50000, potenzialeStimato: 0 }), 0);
+  assert.equal(computeAccountSoW({ acvAttuale: 50000, potenzialeStimato: -10 }), 0);
 });
 
 test("KPI: computeAccountRelScore applies bonuses/malus once per account and clamps [1,10]", () => {
@@ -172,12 +172,12 @@ test("KPI: computeDashboardKPIs computes ACV, SoW, Account vs Line Risk, bounded
   // acc1: has CHURN_RISK (a1) AND L1 (a3) -> Line Risk (protected by L1/L2)
   const acc1 = makeAccount({
     id: "acc_a",
-    acvCervedAttuale: 60000,
-    potenzialeStimatoCerved: 120000, // potPerNc = 20000, residual = 60000
+    acvAttuale: 60000,
+    potenzialeStimato: 120000, // potPerNc = 20000, residual = 60000
     needCenters: [
-      makeRow({ id: "a1", presidioAttuale: "Cerved - Base/Parziale", ancoraggio: "Solo L3 - Inesplorato sopra" }),
-      makeRow({ id: "a2", systemTrigger: "🔥 ALTO POTENZIALE (Alert Cerved)", presidioAttuale: "Scoperto", ancoraggio: "Vuoto - Inesplorato" }),
-      makeRow({ id: "a3", systemTrigger: "🔥 ALTO POTENZIALE (Alert Cerved)", presidioAttuale: "Cerved - Avanzato", ancoraggio: "L1 Attivo (C-Level)" }),
+      makeRow({ id: "a1", presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "Solo L3 - Inesplorato sopra" }),
+      makeRow({ id: "a2", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", presidioAttuale: "Scoperto", ancoraggio: "Vuoto - Inesplorato" }),
+      makeRow({ id: "a3", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", presidioAttuale: "Proprietario - Avanzato", ancoraggio: "L1 Attivo (C-Level)" }),
       makeRow({ id: "a4", ancoraggio: "Vuoto - Rifiuto Diretto", barrieraLeva: "No budget" }),
       makeRow({ id: "a5", ancoraggio: "L2 Attivo (Decision Maker)" }),
       makeRow({ id: "a6", ancoraggio: "Vuoto - Inesplorato" })
@@ -189,12 +189,12 @@ test("KPI: computeDashboardKPIs computes ACV, SoW, Account vs Line Risk, bounded
   // 2 eligible rows * round(100000/6)=33334 -> capped at 15000
   const acc2 = makeAccount({
     id: "acc_b",
-    acvCervedAttuale: 85000,
-    potenzialeStimatoCerved: 100000,
+    acvAttuale: 85000,
+    potenzialeStimato: 100000,
     needCenters: [
-      makeRow({ id: "b1", presidioAttuale: "Competitor", systemTrigger: "🔥 ALTO POTENZIALE (Alert Cerved)", ancoraggio: "Vuoto - Inesplorato" }),
-      makeRow({ id: "b2", presidioAttuale: "Cerved - Base/Parziale", ancoraggio: "Solo L3 - Bloccati dal contatto" }),
-      makeRow({ id: "b3", presidioAttuale: "In-House / Excel", systemTrigger: "🔥 ALTO POTENZIALE (Alert Cerved)", ancoraggio: "Vuoto - Inesplorato" }),
+      makeRow({ id: "b1", presidioAttuale: "Competitor", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", ancoraggio: "Vuoto - Inesplorato" }),
+      makeRow({ id: "b2", presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "Solo L3 - Bloccati dal contatto" }),
+      makeRow({ id: "b3", presidioAttuale: "In-House / Excel", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", ancoraggio: "Vuoto - Inesplorato" }),
       makeRow({ id: "b4", ancoraggio: "Vuoto - Inesplorato" }),
       makeRow({ id: "b5", ancoraggio: "Vuoto - Inesplorato" }),
       makeRow({ id: "b6", ancoraggio: "Vuoto - Inesplorato" })
@@ -285,8 +285,8 @@ test("KPI: computeChartData and computeSidebarCounts produce expected structures
 // ============================================================================
 test("computeRowDiagnosis: Priority 1 CHURN_RISK (both L3 states, beats GATEKEEPER)", () => {
   const acc = makeAccount();
-  const r1 = makeRow({ presidioAttuale: "Cerved - Avanzato", ancoraggio: "Solo L3 - Inesplorato sopra" });
-  const r2 = makeRow({ presidioAttuale: "Cerved - Base/Parziale", ancoraggio: "Solo L3 - Bloccati dal contatto" });
+  const r1 = makeRow({ presidioAttuale: "Proprietario - Avanzato", ancoraggio: "Solo L3 - Inesplorato sopra" });
+  const r2 = makeRow({ presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "Solo L3 - Bloccati dal contatto" });
 
   const d1 = computeRowDiagnosis(r1, acc);
   const d2 = computeRowDiagnosis(r2, acc);
@@ -299,15 +299,15 @@ test("computeRowDiagnosis: Priority 1 CHURN_RISK (both L3 states, beats GATEKEEP
 test("computeRowDiagnosis: Priority 2 UPSELL_READY (only Base/Parziale + L1/L2)", () => {
   const acc = makeAccount();
   const dL1 = computeRowDiagnosis(
-    makeRow({ presidioAttuale: "Cerved - Base/Parziale", ancoraggio: "L1 Attivo (C-Level)" }),
+    makeRow({ presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "L1 Attivo (C-Level)" }),
     acc
   );
   const dL2 = computeRowDiagnosis(
-    makeRow({ presidioAttuale: "Cerved - Base/Parziale", ancoraggio: "L2 Attivo (Decision Maker)" }),
+    makeRow({ presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "L2 Attivo (Decision Maker)" }),
     acc
   );
   const dAdv = computeRowDiagnosis(
-    makeRow({ presidioAttuale: "Cerved - Avanzato", ancoraggio: "L1 Attivo (C-Level)" }),
+    makeRow({ presidioAttuale: "Proprietario - Avanzato", ancoraggio: "L1 Attivo (C-Level)" }),
     acc
   );
 
@@ -327,7 +327,7 @@ test("computeRowDiagnosis: Priority 3 WARM_CROSS_SELL (requires other row Sponso
   const targetRow = makeRow({
     id: "nc_target",
     name: "4. ESG & Filiera",
-    systemTrigger: "🔥 ALTO POTENZIALE (Alert Cerved)",
+    systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)",
     ancoraggio: "Vuoto - Inesplorato",
     presidioAttuale: "Scoperto"
   });
@@ -345,7 +345,7 @@ test("computeRowDiagnosis: Priority 3 WARM_CROSS_SELL (requires other row Sponso
   assert.equal(computeRowDiagnosis(selfSponsor, accNoOtherSponsor).code, "STANDARD");
 });
 
-test("computeRowDiagnosis: Priority 4 GATEKEEPER (non-Cerved + Solo L3 Bloccati, beats DISPLACEMENT)", () => {
+test("computeRowDiagnosis: Priority 4 GATEKEEPER (non-Proprietario + Solo L3 Bloccati, beats DISPLACEMENT)", () => {
   const acc = makeAccount();
   const rowCompBlocked = makeRow({
     presidioAttuale: "Competitor",
@@ -389,15 +389,15 @@ test("generateStrategicAdvisorPoints: evaluates all 5 conditions accurately", ()
   // Condition 1 (danger) + Condition 2 (emerald) + Condition 3A (success) + Condition 4 (purple)
   const complexAcc = makeAccount({
     panierType: "Sleeping Giant",
-    acvCervedAttuale: 15000,
-    potenzialeStimatoCerved: 150000, // SoW = 10% < 20%
+    acvAttuale: 15000,
+    potenzialeStimato: 150000, // SoW = 10% < 20%
     dataScadenzaContratto: "2026-11-30",
     clusterAteco: "Chimico-Farmaceutico",
     needCenters: [
-      makeRow({ id: "c1", name: "1. Credit & Risk", presidioAttuale: "Cerved - Base/Parziale", ancoraggio: "Solo L3 - Inesplorato sopra" }),
+      makeRow({ id: "c1", name: "1. Credit & Risk", presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "Solo L3 - Inesplorato sopra" }),
       makeRow({ id: "c2", name: "2. Sales & Marketing Growth", qualitaPivot: "⭐ Sponsor / Pivot" }),
       makeRow({ id: "c3", name: "3. Compliance & AML", presidioAttuale: "Competitor", ancoraggio: "Vuoto - Inesplorato" }),
-      makeRow({ id: "c4", name: "4. ESG & Filiera", systemTrigger: "🔥 ALTO POTENZIALE (Alert Cerved)", ancoraggio: "Vuoto - Inesplorato", presidioAttuale: "Scoperto" }),
+      makeRow({ id: "c4", name: "4. ESG & Filiera", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", ancoraggio: "Vuoto - Inesplorato", presidioAttuale: "Scoperto" }),
       makeRow({ id: "c5", name: "5. Debt Collection & NPL" }),
       makeRow({ id: "c6", name: "6. Finanza Agevolata" })
     ]
@@ -411,14 +411,14 @@ test("generateStrategicAdvisorPoints: evaluates all 5 conditions accurately", ()
   assert.ok(types.includes("purple"), "Missing Condition 4 (purple)");
   assert.ok(!types.includes("slate"), "Fallback slate must not appear when other points exist");
 
-  // Condition 3B (warning): no Sponsor, ALTO POTENZIALE + !Cerved
+  // Condition 3B (warning): no Sponsor, ALTO POTENZIALE + !Proprietario
   const noSponsorAcc = makeAccount({
     panierType: "Top 10 Revenue",
-    acvCervedAttuale: 60000,
-    potenzialeStimatoCerved: 100000, // SoW = 60% >= 20%
+    acvAttuale: 60000,
+    potenzialeStimato: 100000, // SoW = 60% >= 20%
     needCenters: [
-      makeRow({ id: "n1", name: "1. Credit & Risk", presidioAttuale: "Cerved - Avanzato", ancoraggio: "L1 Attivo (C-Level)" }),
-      makeRow({ id: "n2", name: "4. ESG & Filiera", systemTrigger: "🔥 ALTO POTENZIALE (Alert Cerved)", presidioAttuale: "In-House / Excel", ancoraggio: "L2 Attivo (Decision Maker)" })
+      makeRow({ id: "n1", name: "1. Credit & Risk", presidioAttuale: "Proprietario - Avanzato", ancoraggio: "L1 Attivo (C-Level)" }),
+      makeRow({ id: "n2", name: "4. ESG & Filiera", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", presidioAttuale: "In-House / Excel", ancoraggio: "L2 Attivo (Decision Maker)" })
     ]
   });
   const pts3B = generateStrategicAdvisorPoints(noSponsorAcc);
@@ -428,8 +428,8 @@ test("generateStrategicAdvisorPoints: evaluates all 5 conditions accurately", ()
   // Condition 5 (slate): regular account
   const regularAcc = makeAccount({
     panierType: "Top 10 Revenue",
-    acvCervedAttuale: 80000,
-    potenzialeStimatoCerved: 100000 // SoW = 80%
+    acvAttuale: 80000,
+    potenzialeStimato: 100000 // SoW = 80%
   });
   const pts5 = generateStrategicAdvisorPoints(regularAcc);
   assert.equal(pts5.length, 1);
@@ -483,8 +483,8 @@ test("Schema: all 8 DEMO_ACCOUNTS and 6 BATTLECARDS conform to shared_state/sche
     assert.ok(defs.ClusterAteco.enum.includes(acc.clusterAteco), `Invalid clusterAteco: ${acc.clusterAteco}`);
     assert.ok(defs.PanierType.enum.includes(acc.panierType), `Invalid panierType: ${acc.panierType}`);
     assert.ok(typeof acc.fatturatoNum === "number" && acc.fatturatoNum >= 0);
-    assert.ok(typeof acc.acvCervedAttuale === "number" && acc.acvCervedAttuale >= 0);
-    assert.ok(typeof acc.potenzialeStimatoCerved === "number" && acc.potenzialeStimatoCerved > 0);
+    assert.ok(typeof acc.acvAttuale === "number" && acc.acvAttuale >= 0);
+    assert.ok(typeof acc.potenzialeStimato === "number" && acc.potenzialeStimato > 0);
     assert.match(acc.dataScadenzaContratto, dateRegex);
     assert.ok(Number.isInteger(acc.dipendenti) && acc.dipendenti >= 0);
 
@@ -527,8 +527,8 @@ test("Store: createNewAccountObject and filterAccounts follow SSOT defaults", ()
       kamOwner: "Laura Bianchi",
       clusterAteco: "Servizi & Tech B2B",
       panierType: "Sleeping Giant",
-      acvCervedAttuale: 10000,
-      potenzialeStimatoCerved: 90000
+      acvAttuale: 10000,
+      potenzialeStimato: 90000
     },
     1700000000000
   );
@@ -538,9 +538,9 @@ test("Store: createNewAccountObject and filterAccounts follow SSOT defaults", ()
   assert.equal(newAcc.dipendenti, 150);
   assert.equal(newAcc.citta, "Milano (MI)");
   assert.equal(newAcc.needCenters.length, 6);
-  assert.equal(newAcc.needCenters[0].presidioAttuale, "Cerved - Base/Parziale");
+  assert.equal(newAcc.needCenters[0].presidioAttuale, "Proprietario - Base/Parziale");
   assert.equal(newAcc.needCenters[0].ancoraggio, "Solo L3 - Inesplorato sopra");
-  assert.equal(newAcc.needCenters[3].systemTrigger, "🔥 ALTO POTENZIALE (Alert Cerved)");
+  assert.equal(newAcc.needCenters[3].systemTrigger, "🔥 ALTO POTENZIALE (Alert Radar)");
 
   const filtered = filterAccounts(DEMO_ACCOUNTS, { search: "rossi", kam: "ALL", panier: "ALL", cluster: "ALL" });
   assert.ok(filtered.length >= 1);
@@ -567,9 +567,9 @@ test("Standalone build: apps/radar/dist/index.html integrity & JS syntax", () =>
   assert.ok(html.includes("chart.js@4.4.1"), "Missing Chart.js 4.4.1 CDN");
   assert.ok(html.includes("lucide"), "Missing Lucide CDN");
   assert.ok(html.includes("JetBrains Mono"), "Missing JetBrains Mono font");
-  assert.ok(html.includes("cerved_intelligence_accounts_v2"), "Missing accounts localStorage key");
-  assert.ok(html.includes("cerved_intelligence_snapshots_v1"), "Missing snapshots localStorage key");
-  assert.ok(html.includes("cerved_theme"), "Missing theme localStorage key");
+  assert.ok(html.includes("radar_intelligence_accounts_v2"), "Missing accounts localStorage key");
+  assert.ok(html.includes("radar_intelligence_snapshots_v1"), "Missing snapshots localStorage key");
+  assert.ok(html.includes("radar_theme"), "Missing theme localStorage key");
   assert.ok(html.includes("Importa JSON"), "Missing Importa JSON button");
   assert.ok(html.includes("Salva Snapshot"), "Missing Salva Snapshot button");
   assert.ok(html.includes("v2.9"), "Missing v2.9 version badge");
@@ -578,7 +578,7 @@ test("Standalone build: apps/radar/dist/index.html integrity & JS syntax", () =>
   assert.ok(html.includes("SALESIA_EDGE_FUNCTION_URL"), "Missing SALESIA_EDGE_FUNCTION_URL");
   assert.ok(html.includes("functions/v1/salesia-llm"), "Missing salesia-llm Edge Function URL");
   assert.ok(html.includes("Gemini Flash-Lite"), "Missing Gemini Flash-Lite header badge");
-  assert.equal(html.includes("cerved_salesia_llm_config"), false, "cerved_salesia_llm_config must be removed");
+  assert.equal(html.includes("radar_salesia_llm_config"), false, "radar_salesia_llm_config must be removed");
   assert.equal(html.includes("salesia-llm-settings"), false, "#salesia-llm-settings UI must be removed");
   assert.ok(html.includes("processSalesiaMessage"), "Missing async processSalesiaMessage");
   assert.ok(html.includes("snapshot_date"), "Missing Postgres snapshot_date column");

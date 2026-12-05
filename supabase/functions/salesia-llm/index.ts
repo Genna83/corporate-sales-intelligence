@@ -6,7 +6,7 @@ const corsHeaders = {
   "Access-Control-Allow-Methods": "POST, OPTIONS"
 };
 
-const GEMINI_MODEL = "gemini-2.5-flash-lite";
+const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") {
@@ -22,7 +22,16 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const { message, accounts } = await req.json();
+    const payload = await req.json();
+    const {
+      message,
+      accounts = [],
+      kpis = null,
+      battlecards = [],
+      selectedAccountId = null,
+      chatHistory = []
+    } = payload;
+
     if (!message || typeof message !== "string") {
       return new Response(
         JSON.stringify({ error: "invalid_message" }),
@@ -30,24 +39,90 @@ Deno.serve(async (req: Request) => {
       );
     }
 
-    const accountList = Array.isArray(accounts)
-      ? accounts.map((a: { id: string; accountName: string; kamOwner?: string }) => `${a.id}: ${a.accountName}`).join(" | ")
-      : "";
+    const compactAccounts = Array.isArray(accounts)
+      ? accounts.map((a: Record<string, unknown>) => ({
+          id: a.id,
+          accountName: a.accountName,
+          settore: a.settore,
+          kamOwner: a.kamOwner,
+          tier: a.tier,
+          isTop25: a.isTop25,
+          canoneAttuale: a.canoneAttuale,
+          potenzialeEspansione: a.potenzialeEspansione,
+          dataRinnovo: a.dataRinnovo,
+          diagnosi: a.diagnosi,
+          needCenters: a.needCenters
+        }))
+      : [];
 
-    const systemInstruction = `Sei Salesia, assistente AI per Key Account Manager Corporate di Cerved.
-Analizza il messaggio del KAM e decidi se contiene un verbatim commerciale su un cliente.
-Account disponibili: ${accountList}
-Centri di Bisogno (id -> name):
-nc_1 -> 1. Credit & Risk | nc_2 -> 2. Sales & Marketing Growth | nc_3 -> 3. Compliance & AML | nc_4 -> 4. ESG & Filiera | nc_5 -> 5. Debt Collection & NPL | nc_6 -> 6. Finanza Agevolata
-Valori ammessi:
+    const dbContext = JSON.stringify({
+      selectedAccountId,
+      kpis,
+      battlecards,
+      accounts: compactAccounts
+    });
+
+    const systemInstruction = `Sei Salesia, Senior Sales Coach & Account Strategist B2B Enterprise per Key Account Manager Corporate.
+Conosci profondamente:
+1. L'APPLICAZIONE E IL MODELLO OPERATIVO:
+   - I 4 Pilastri Strategici: (1) Difesa Rinnovi, (2) Crescita Verticale (Upselling/API/Upgrade), (3) Crescita Orizzontale (Cross-selling tra Centri di Bisogno tramite Sponsor/Pivot), (4) Paniere 25 Top Account (focus prioritario).
+   - I 6 Centri di Bisogno (id -> name):
+     nc_1 -> 1. Credit & Risk | nc_2 -> 2. Sales & Marketing Growth | nc_3 -> 3. Compliance & AML | nc_4 -> 4. ESG & Filiera | nc_5 -> 5. Debt Collection & NPL | nc_6 -> 6. Finanza Agevolata
+   - Livelli di Ancoraggio: L1 (C-Level / CFO / CEO / CRO), L2 (Decision Maker / Head of / Direttore), L3 (Operativo / Tecnico).
+   - Diagnosi di Portafoglio: CHURN_RISK (rinnovo a rischio / presidio solo L3 o competitor), UPSELL_READY (progetto aperto su account proprietario), WARM_CROSS_SELL (sponsor L1/L2 disponibile per intro su altro Need Center), GATEKEEPER (bloccati su L3), DISPLACEMENT (competitor attivo da attaccare).
+2. IL MONDO SALES B2B ENTERPRISE:
+   - Sai fare coaching pratico su come bypassare gatekeeper L3 senza bruciare il contatto, attivare sponsor interni (Pivot) per warm intro orizzontali, difendere rinnovi in scadenza con executive business review, attaccare competitor con battlecard di settore, e preparare call, email executive, pitch e script di obiezioni.
+3. IL DATABASE LIVE DEL KAM (usa SEMPRE questi dati reali nelle tue risposte):
+${dbContext}
+
+COMPITO:
+Analizza il messaggio del KAM (tenendo conto della chatHistory) e stabilisci se è:
+- UN VERBATIM COMMERCIALE (detected_is_verbatim: true): il KAM sta riportando note di call, email, meeting, feedback o aggiornamenti su un cliente/need center. Estrai tutti i campi strutturati per aggiornare la matrice.
+  - Regola account: se il KAM nomina un'azienda NON presente in accounts, NON associarla a un altro account; imposta account_id: null, is_new_account: true e proposed_account_name con il nome dell'azienda.
+- UNA DOMANDA / RICHIESTA DI COACHING / CHAT (detected_is_verbatim: false): il KAM chiede analisi di portafoglio, priorità, preparazione call/email/pitch, strategie su account specifici o battlecard.
+  - Genera un "assistant_reply" ricco, specifico, autorevole e 100% data-driven: cita nomi reali di account, valori in €, %, date di rinnovo, referenti/livelli L1-L2-L3, diagnosi e battlecard di settore prese dal DB. Mai risposte generiche o preconfezionate.
+
+VALORI AMMESSI PER I CAMPI STRUTTURATI (quando detected_is_verbatim: true, altrimenti null):
 - ancoraggio: "L1 Attivo (C-Level)" | "L2 Attivo (Decision Maker)" | "Solo L3 - Inesplorato sopra" | "Solo L3 - Bloccati dal contatto" | "Vuoto - Inesplorato" | "Vuoto - Rifiuto Diretto"
 - qualitaPivot: "⭐ Sponsor / Pivot" | "Neutrale / Ricettivo" | "Transazionale / Freddo" | "Ostile / Sponsor Competitor" | "N/A"
 - statoNeed: "1. Progetto Aperto / Urgenza" | "2. Pain Latente" | "3. Need Assente" | "4. Ignoto"
-- presidioAttuale: "Cerved - Avanzato" | "Cerved - Base/Parziale" | "Competitor" | "In-House / Excel" | "Scoperto" | "Ignoto"
+- presidioAttuale: "Proprietario - Avanzato" | "Proprietario - Base/Parziale" | "Competitor" | "In-House / Excel" | "Scoperto" | "Ignoto"
 - tipoMossa: "🛡️ DIFESA (Salita a L1/L2)" | "📈 UPSELLING (Upgrade/API)" | "🌉 CROSS-SELLING (Warm Intro da Pivot)" | "⚔️ DISPLACEMENT (Attacco Competitor)" | "⏸️ In Pausa / Non prioritario"
-Regola importante: se il KAM nomina un'azienda NON presente in "Account disponibili", NON associarla a un altro account; imposta account_id: null, is_new_account: true e proposed_account_name con il nome dell'azienda.
-Rispondi SOLO in JSON valido:
-{"is_verbatim":boolean,"reply":string,"confidence":number,"updates":[{"account_id":string|null,"is_new_account"?:boolean,"proposed_account_name"?:string|null,"need_center_id":string|null,"need_center_name"?:string|null,"ancoraggio"?:string,"qualitaPivot"?:string,"statoNeed"?:string,"painSpecifico"?:string,"presidioAttuale"?:string,"barrieraLeva"?:string,"tipoMossa"?:string,"prossimaAzione"?:string,"dataScadenzaAzione"?:string}]}`;
+
+Rispondi ESCLUSIVAMENTE in JSON valido con questo schema esatto:
+{
+  "detected_is_verbatim": boolean,
+  "account_id": string | null,
+  "is_new_account": boolean,
+  "proposed_account_name": string | null,
+  "need_center_id": string | null,
+  "ancoraggio": string | null,
+  "qualitaPivot": string | null,
+  "statoNeed": string | null,
+  "painSpecifico": string | null,
+  "presidioAttuale": string | null,
+  "barrieraLeva": string | null,
+  "tipoMossa": string | null,
+  "prossimaAzione": string | null,
+  "dataScadenzaAzione": string | null,
+  "confidence": number,
+  "assistant_reply": string
+}`;
+
+    const historyContents = Array.isArray(chatHistory)
+      ? chatHistory
+          .slice(-8)
+          .filter((m: { role?: string; text?: string; content?: string }) => m && (m.text || m.content))
+          .map((m: { role?: string; text?: string; content?: string }) => ({
+            role: m.role === "assistant" || m.role === "model" ? "model" : "user",
+            parts: [{ text: String(m.text || m.content) }]
+          }))
+      : [];
+
+    const contents = [
+      ...historyContents,
+      { role: "user", parts: [{ text: message }] }
+    ];
 
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${apiKey}`;
     const geminiRes = await fetch(endpoint, {
@@ -55,10 +130,10 @@ Rispondi SOLO in JSON valido:
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         system_instruction: { parts: [{ text: systemInstruction }] },
-        contents: [{ role: "user", parts: [{ text: message }] }],
+        contents,
         generationConfig: {
-          temperature: 0.1,
-          maxOutputTokens: 512,
+          temperature: 0.25,
+          maxOutputTokens: 2048,
           responseMimeType: "application/json",
           thinkingConfig: { thinkingBudget: 0 }
         }

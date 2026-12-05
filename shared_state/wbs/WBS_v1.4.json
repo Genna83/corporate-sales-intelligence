@@ -1,0 +1,26 @@
+{
+  "version": "1.4",
+  "project": "Corporate Account Intelligence & Whitespace Radar",
+  "app_version": "3.0",
+  "ssot_version": "1.4.0",
+  "nodes": [
+    {
+      "id": "WBS-28",
+      "title": "De-branding e aggiornamento SSOT v1.4.0",
+      "owner": "architect_ssot",
+      "depends_on": [],
+      "status": "done",
+      "outputs": [
+        "shared_state/wbs/WBS_v1.4.json",
+        "shared_state/00_MASTER_SPEC.md",
+        "shared_state/schemas/account_schema.json",
+        "shared_state/rules/diagnosis_rules.md",
+        "shared_state/rules/kpi_formulas.md",
+        "shared_state/rules/salesia_contract.md",
+        "shared_state/ui/ui_contract.md",
+        "shared_state/qa_audit.py",
+        "shared_state/board.md"
+      ]
+    }
+  ]
+}

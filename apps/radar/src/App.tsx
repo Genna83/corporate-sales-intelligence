@@ -1,0 +1,172 @@
+import React, { useState, useMemo, useCallback } from "react";
+import { useRadarStore } from "./hooks/useRadarStore";
+import { useTheme } from "./hooks/useTheme";
+import { NeedCenterRow } from "./types/domain";
+import { Sidebar, TabId } from "./components/layout/Sidebar";
+import { Header } from "./components/layout/Header";
+import { ExecutiveDashboard } from "./pages/ExecutiveDashboard";
+import { AccountDetail } from "./pages/AccountDetail";
+import { SalesiaCopilot } from "./pages/SalesiaCopilot";
+import { BattlecardsView } from "./pages/BattlecardsView";
+import { AccountModal } from "./components/modals/AccountModal";
+import { SalesiaSettingsModal } from "./components/modals/SalesiaSettingsModal";
+import { ToastContainer, ToastItem } from "./components/common/ToastContainer";
+
+export const App: React.FC = () => {
+  const {
+    accounts,
+    snapshots,
+    updateNeedCenterField,
+    createAccount,
+    saveSnapshot,
+    exportPortfolioJson,
+    importPortfolioJson
+  } = useRadarStore();
+  const { theme, toggleTheme } = useTheme();
+  const [activeTab, setActiveTab] = useState<TabId>("executive");
+  const [kamFilter, setKamFilter] = useState<string>("ALL");
+  const [selectedAccountId, setSelectedAccountId] = useState<string>(
+    accounts[0]?.id || "acc_1"
+  );
+  const [isNewAccountOpen, setIsNewAccountOpen] = useState(false);
+  const [isSalesiaSettingsOpen, setIsSalesiaSettingsOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const addToast = useCallback((message: string, type: ToastItem["type"] = "info") => {
+    const id = String(Date.now() + Math.random());
+    setToasts((prev) => [...prev, { id, message, type }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 3500);
+  }, []);
+
+  const kamOptions = useMemo(() => {
+    const set = new Set<string>(accounts.map((a) => a.kamOwner).filter(Boolean));
+    return Array.from(set).sort();
+  }, [accounts]);
+
+  const filteredAccounts = useMemo(() => {
+    if (kamFilter === "ALL") return accounts;
+    return accounts.filter((a) => a.kamOwner === kamFilter);
+  }, [accounts, kamFilter]);
+
+  const handleSelectAccount = (id: string) => {
+    setSelectedAccountId(id);
+    setActiveTab("account");
+  };
+
+  const handleUpdateNeedCenter = (
+    accountId: string,
+    ncId: string,
+    field: keyof NeedCenterRow,
+    value: string
+  ) => {
+    updateNeedCenterField(accountId, ncId, field, value);
+    addToast("Matrice aggiornata", "success");
+  };
+
+  const handleSaveSnapshot = () => {
+    saveSnapshot();
+    addToast("Snapshot portafoglio salvato", "success");
+  };
+
+  const handleExportJson = () => {
+    const { filename, data } = exportPortfolioJson();
+    const blob = new Blob([JSON.stringify(data, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    addToast(`Esportato ${filename}`, "success");
+  };
+
+  const handleImportJson = async (file: File) => {
+    try {
+      const text = await file.text();
+      importPortfolioJson(text);
+      addToast("Portafoglio importato con successo", "success");
+    } catch (err: any) {
+      addToast(`Errore import: ${err?.message || "file non valido"}`, "error");
+    }
+  };
+
+  const handleCreateAccount = (data: any) => {
+    const acc = createAccount(data);
+    if (acc?.id) {
+      setSelectedAccountId(acc.id);
+      setActiveTab("account");
+    }
+    addToast(`Account "${data.accountName}" creato`, "success");
+  };
+
+  return (
+    <div id="main-shell" className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      <Sidebar
+        activeTab={activeTab}
+        onSelectTab={setActiveTab}
+        onOpenNewAccount={() => setIsNewAccountOpen(true)}
+        accountCount={filteredAccounts.length}
+      />
+
+      <div className="flex-1 flex flex-col min-w-0">
+        <Header
+          theme={theme}
+          onToggleTheme={toggleTheme}
+          onSaveSnapshot={handleSaveSnapshot}
+          onExportJson={handleExportJson}
+          onImportJson={handleImportJson}
+          kamFilter={kamFilter}
+          onKamFilterChange={setKamFilter}
+          kamOptions={kamOptions}
+        />
+
+        <main id="main-content" className="flex-1 p-6 overflow-y-auto">
+          {activeTab === "executive" && (
+            <ExecutiveDashboard
+              accounts={filteredAccounts}
+              snapshots={snapshots}
+              onSelectAccount={handleSelectAccount}
+            />
+          )}
+          {activeTab === "account" && (
+            <AccountDetail
+              accounts={filteredAccounts}
+              selectedAccountId={selectedAccountId}
+              onSelectAccount={setSelectedAccountId}
+              onUpdateNeedCenter={handleUpdateNeedCenter}
+            />
+          )}
+          {activeTab === "salesia" && (
+            <SalesiaCopilot
+              accounts={filteredAccounts}
+              selectedAccountId={selectedAccountId}
+              onOpenSettings={() => setIsSalesiaSettingsOpen(true)}
+            />
+          )}
+          {activeTab === "battlecards" && <BattlecardsView />}
+        </main>
+      </div>
+
+      <AccountModal
+        isOpen={isNewAccountOpen}
+        onClose={() => setIsNewAccountOpen(false)}
+        onCreate={handleCreateAccount}
+      />
+
+      <SalesiaSettingsModal
+        isOpen={isSalesiaSettingsOpen}
+        onClose={() => setIsSalesiaSettingsOpen(false)}
+        onSaved={() => addToast("Configurazione Salesia salvata", "success")}
+      />
+
+      <ToastContainer
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((t) => t.id !== id))}
+      />
+    </div>
+  );
+};
+
+export default App;

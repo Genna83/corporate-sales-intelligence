@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Deterministic SSOT & Standalone Build Audit for
-Cerved Account Intelligence & Whitespace Radar (v2.6).
+Corporate Account Intelligence & Whitespace Radar (v2.6).
 
 Checks:
 1. SSOT documents existence and JSON validity (account_schema.json, WBS_v1.0.json).
@@ -170,8 +170,8 @@ def audit_dist(res: AuditResult, schema: dict, require_dist: bool) -> None:
         ("Lucide CDN", "lucide"),
         ("Google Fonts Inter", "Inter"),
         ("Google Fonts JetBrains Mono", "JetBrains Mono"),
-        ("localStorage accounts key", "cerved_intelligence_accounts_v2"),
-        ("localStorage theme key", "cerved_theme"),
+        ("localStorage accounts key", "radar_intelligence_accounts_v2"),
+        ("localStorage theme key", "radar_theme"),
         ("computeRowDiagnosis", "computeRowDiagnosis"),
         ("generateStrategicAdvisorPoints", "generateStrategicAdvisorPoints"),
         ("Refusal validation", "Chi ha detto no?"),

@@ -7,8 +7,8 @@ import { KAM_OWNERS, NEED_CENTER_NAMES, getTodayISO } from "./constants.js";
 import { computeRowDiagnosis } from "./diagnosis.js";
 
 export function computeAccountSoW(account) {
-  const acv = Number(account?.acvCervedAttuale) || 0;
-  const pot = Number(account?.potenzialeStimatoCerved) || 0;
+  const acv = Number(account?.acvAttuale) || 0;
+  const pot = Number(account?.potenzialeStimato) || 0;
   return pot > 0 ? (acv / pot) * 100 : 0;
 }
 
@@ -75,11 +75,11 @@ export function computeDashboardKPIs(filteredAccounts) {
   const accounts = Array.isArray(filteredAccounts) ? filteredAccounts : [];
 
   const totalACV = accounts.reduce(
-    (sum, acc) => sum + (Number(acc.acvCervedAttuale) || 0),
+    (sum, acc) => sum + (Number(acc.acvAttuale) || 0),
     0
   );
   const totalPotenziale = accounts.reduce(
-    (sum, acc) => sum + (Number(acc.potenzialeStimatoCerved) || 0),
+    (sum, acc) => sum + (Number(acc.potenzialeStimato) || 0),
     0
   );
   const avgSoW = totalPotenziale > 0 ? (totalACV / totalPotenziale) * 100 : 0;
@@ -100,7 +100,7 @@ export function computeDashboardKPIs(filteredAccounts) {
     (acc) => hasChurnRow(acc) && !hasL1orL2(acc)
   );
   const churnRiskValue = churnRiskAccounts.reduce(
-    (sum, acc) => sum + (Number(acc.acvCervedAttuale) || 0),
+    (sum, acc) => sum + (Number(acc.acvAttuale) || 0),
     0
   );
   const churnRiskCount = churnRiskAccounts.length;
@@ -109,7 +109,7 @@ export function computeDashboardKPIs(filteredAccounts) {
     (acc) => hasChurnRow(acc) && hasL1orL2(acc)
   );
   const lineRiskValue = lineRiskAccounts.reduce(
-    (sum, acc) => sum + (Number(acc.acvCervedAttuale) || 0),
+    (sum, acc) => sum + (Number(acc.acvAttuale) || 0),
     0
   );
   const lineRiskCount = lineRiskAccounts.length;
@@ -121,18 +121,18 @@ export function computeDashboardKPIs(filteredAccounts) {
   let directRefusalCount = 0;
 
   for (const acc of accounts) {
-    const pot = Number(acc.potenzialeStimatoCerved) || 0;
-    const acv = Number(acc.acvCervedAttuale) || 0;
+    const pot = Number(acc.potenzialeStimato) || 0;
+    const acv = Number(acc.acvAttuale) || 0;
     const accountResidual = Math.max(0, pot - acv);
     const potPerNc = Math.round(pot / 6);
     let eligibleCount = 0;
 
     for (const nc of acc.needCenters || []) {
       const isHighPot = (nc.systemTrigger || "").includes("ALTO POTENZIALE");
-      const isCerved = (nc.presidioAttuale || "").startsWith("Cerved");
+      const isProprietario = (nc.presidioAttuale || "").startsWith("Proprietario");
       if (isHighPot) {
         activeAlertsCount += 1;
-        if (!isCerved) {
+        if (!isProprietario) {
           eligibleCount += 1;
         }
       }
@@ -228,8 +228,8 @@ export function computeChartData(filteredAccounts) {
 
   const ncLabels = NEED_CENTER_NAMES.map((n) => n.replace(/^\d+\.\s*/, ""));
   const presidioSeries = {
-    cervedAvanzato: new Array(6).fill(0),
-    cervedBase: new Array(6).fill(0),
+    proprietarioAvanzato: new Array(6).fill(0),
+    proprietarioBase: new Array(6).fill(0),
     competitor: new Array(6).fill(0),
     inHouse: new Array(6).fill(0),
     scoperto: new Array(6).fill(0)
@@ -240,11 +240,11 @@ export function computeChartData(filteredAccounts) {
       const idx = NEED_CENTER_NAMES.indexOf(nc.name);
       if (idx === -1) continue;
       switch (nc.presidioAttuale) {
-        case "Cerved - Avanzato":
-          presidioSeries.cervedAvanzato[idx] += 1;
+        case "Proprietario - Avanzato":
+          presidioSeries.proprietarioAvanzato[idx] += 1;
           break;
-        case "Cerved - Base/Parziale":
-          presidioSeries.cervedBase[idx] += 1;
+        case "Proprietario - Base/Parziale":
+          presidioSeries.proprietarioBase[idx] += 1;
           break;
         case "Competitor":
           presidioSeries.competitor[idx] += 1;
@@ -262,7 +262,7 @@ export function computeChartData(filteredAccounts) {
   const bubbles = accounts.map((acc) => {
     const sow = Math.round(computeAccountSoW(acc));
     const relScore = computeAccountRelScore(acc);
-    const acv = Number(acc.acvCervedAttuale) || 0;
+    const acv = Number(acc.acvAttuale) || 0;
     const r = Math.max(6, Math.min(22, Math.round(acv / 4000)));
 
     let colorKey = "blue";
@@ -316,7 +316,7 @@ export function computeChartData(filteredAccounts) {
   let shadowInHouse = 0;
   let shadowCompetitor = 0;
   let shadowScoperto = 0;
-  let shadowCerved = 0;
+  let shadowProprietario = 0;
 
   for (const acc of accounts) {
     for (const nc of acc.needCenters || []) {
@@ -325,10 +325,10 @@ export function computeChartData(filteredAccounts) {
       } else if (nc.presidioAttuale === "Competitor") {
         shadowCompetitor += 1;
       } else if (
-        nc.presidioAttuale === "Cerved - Avanzato" ||
-        nc.presidioAttuale === "Cerved - Base/Parziale"
+        nc.presidioAttuale === "Proprietario - Avanzato" ||
+        nc.presidioAttuale === "Proprietario - Base/Parziale"
       ) {
-        shadowCerved += 1;
+        shadowProprietario += 1;
       } else {
         shadowScoperto += 1;
       }
@@ -339,7 +339,7 @@ export function computeChartData(filteredAccounts) {
     presidio: { labels: ncLabels, series: presidioSeries },
     bubbles,
     kamGaps: kamSeries,
-    shadowShare: [shadowInHouse, shadowCompetitor, shadowScoperto, shadowCerved]
+    shadowShare: [shadowInHouse, shadowCompetitor, shadowScoperto, shadowProprietario]
   };
 }
 
@@ -485,7 +485,7 @@ export function computeTodoList(
 }
 
 if (typeof window !== "undefined") {
-  window.CervedKPI = {
+  window.RadarKPI = {
     computeAccountSoW,
     computeAccountRelScore,
     hasAccountSponsor,

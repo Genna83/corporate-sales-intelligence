@@ -1,6 +1,6 @@
 # Diagnosis Rules, Strategic Advisor & Validations — SSOT (`v1.0.0`)
 
-**App Target:** Cerved Account Intelligence & Whitespace Radar (`v2.6`)  
+**App Target:** Corporate Account Intelligence & Whitespace Radar (`v2.6`)  
 **Fonti:** `docs/SPECIFICHE_FUNZIONALI.md` (§3.1, §3.2, §3.3, §5.3, §5.4)
 
 ---
@@ -13,12 +13,12 @@ La funzione valuta le regole **strictly in ordine di priorità (1 → 6)** e si 
 
 | Priorità | `code` | `level` | Label Badge | Condizione Esatta | Consiglio Tattico (`advice`) |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1** | `CHURN_RISK` | `danger` | `🚨 ALLARME CHURN` | `row.presidioAttuale.startsWith("Cerved")` **AND** (`row.ancoraggio === "Solo L3 - Inesplorato sopra"` **OR** `row.ancoraggio === "Solo L3 - Bloccati dal contatto"`) | `"Attivare manovra di salita a L1/L2 entro 15 giorni con supporto del Management Cerved per blindare il rinnovo."` |
-| **2** | `UPSELL_READY` | `success` | `📈 UPSELL VELOCE` | `row.presidioAttuale === "Cerved - Base/Parziale"` **AND** (`row.ancoraggio === "L1 Attivo (C-Level)"` **OR** `row.ancoraggio === "L2 Attivo (Decision Maker)"`) | `"Relazione L1/L2 solida su pacchetto Base: proporre upgrade avanzato (API automatizzate, integrazione ERP o modulo Premium)."` |
+| **1** | `CHURN_RISK` | `danger` | `🚨 ALLARME CHURN` | `row.presidioAttuale.startsWith("Proprietario")` **AND** (`row.ancoraggio === "Solo L3 - Inesplorato sopra"` **OR** `row.ancoraggio === "Solo L3 - Bloccati dal contatto"`) | `"Attivare manovra di salita a L1/L2 entro 15 giorni con supporto del Management per blindare il rinnovo."` |
+| **2** | `UPSELL_READY` | `success` | `📈 UPSELL VELOCE` | `row.presidioAttuale === "Proprietario - Base/Parziale"` **AND** (`row.ancoraggio === "L1 Attivo (C-Level)"` **OR** `row.ancoraggio === "L2 Attivo (Decision Maker)"`) | `"Relazione L1/L2 solida su pacchetto Base: proporre upgrade avanzato (API automatizzate, integrazione ERP o modulo Premium)."` |
 | **3** | `WARM_CROSS_SELL` | `emerald` | `🌉 WARM INTRO` | `row.systemTrigger.includes("ALTO POTENZIALE")` **AND** `row.ancoraggio === "Vuoto - Inesplorato"` **AND** `account.needCenters.some(nc => nc.id !== row.id && nc.qualitaPivot === "⭐ Sponsor / Pivot")` | Dinamico: indica il nome del Centro di Bisogno dello Sponsor trovato, es. `` `Sfruttare lo Sponsor/Pivot presente in "${sponsorRow.name}" per ottenere una warm introduction.` `` |
 | **4** | `GATEKEEPER` | `warning` | `⚠️ FALSO MURO L3` | `row.ancoraggio === "Solo L3 - Bloccati dal contatto"` (casi non già intercettati da `CHURN_RISK`) | `"Contatto L3 bloccante: bypassare il gatekeeper con manovra Top-Down diretta verso C-Level / Decision Maker."` |
 | **5** | `DISPLACEMENT` | `purple` | `⚔️ ATTACCO COMPETITOR` | `row.presidioAttuale === "Competitor"` | `"Mappare la scadenza della concorrenza e preparare un'offerta di switch mirata sui pain emersi."` |
-| **6** | `STANDARD` | `slate` | `⚪ STANDARD` | Fallback quando nessuna regola 1–5 è soddisfatta | `"Presidio regolare o area non prioritaria. Monitorare eventuali nuovi trigger Cerved."` |
+| **6** | `STANDARD` | `slate` | `⚪ STANDARD` | Fallback quando nessuna regola 1–5 è soddisfatta | `"Presidio regolare o area non prioritaria. Monitorare eventuali nuovi trigger di sistema."` |
 
 ### Note Implementative Obbligatorie
 - Se in priorità 3 (`WARM_CROSS_SELL`) esistono più righe Sponsor, usare la prima trovata (o elencarle). Assicurarsi che `sponsorRow` esista nell'account (anche se una riga fosse sponsor di sé stessa non avrebbe `ancoraggio === "Vuoto - Inesplorato"`, ma il check `nc.id !== row.id` garantisce coerenza).
@@ -31,15 +31,15 @@ La funzione valuta le regole **strictly in ordine di priorità (1 → 6)** e si 
 All'apertura della scheda di un account (Tab 2), la funzione restituisce un array di card strategiche (`{ type, title, text }`) valutando le seguenti **5 condizioni**:
 
 1. **Rischio Churn Immediato (`type: "danger"`):**
-   - **Condizione:** esiste almeno una riga `nc` in `account.needCenters` con `computeRowDiagnosis(nc, account).code === "CHURN_RISK"` (cioè presidio Cerved solo a livello L3).
-   - **Contenuto:** espone `account.acvCervedAttuale` a rischio, l'elenco dei nomi dei Centri di Bisogno coinvolti e `account.dataScadenzaContratto`.
+   - **Condizione:** esiste almeno una riga `nc` in `account.needCenters` con `computeRowDiagnosis(nc, account).code === "CHURN_RISK"` (cioè presidio Proprietario solo a livello L3).
+   - **Contenuto:** espone `account.acvAttuale` a rischio, l'elenco dei nomi dei Centri di Bisogno coinvolti e `account.dataScadenzaContratto`.
 2. **Sleeping Giant / Basso SoW (`type: "emerald"` o `"info"`):**
-   - **Condizione:** `account.panierType === "Sleeping Giant"` **OR** `sowPct < 20` (dove `sowPct = (account.acvCervedAttuale / account.potenzialeStimatoCerved) * 100`).
-   - **Contenuto:** evidenzia il divario tra `account.fatturatoAzienda` / `account.potenzialeStimatoCerved` e `account.acvCervedAttuale` (`SoW %`).
+   - **Condizione:** `account.panierType === "Sleeping Giant"` **OR** `sowPct < 20` (dove `sowPct = (account.acvAttuale / account.potenzialeStimato) * 100`).
+   - **Contenuto:** evidenzia il divario tra `account.fatturatoAzienda` / `account.potenzialeStimato` e `account.acvAttuale` (`SoW %`).
 3. **Sinergia Cross-Selling / Whitespace Prioritario (`type: "success"` o `"warning"`):**
    - **Sotto-condizione A (con Sponsor):** se esiste almeno un `sponsorRow` (`qualitaPivot === "⭐ Sponsor / Pivot"`) **AND** almeno una `targetRow` con `systemTrigger.includes("ALTO POTENZIALE")` e `ancoraggio === "Vuoto - Inesplorato"`.
      - **Contenuto:** suggerisce l'incrocio diretto `sponsorRow.name` → `targetRow.name`.
-   - **Sotto-condizione B (senza Sponsor, ma con Whitespace Prioritario):** se non c'è Sponsor ma esiste almeno una riga con `systemTrigger.includes("ALTO POTENZIALE")` e `!presidioAttuale.startsWith("Cerved")`.
+   - **Sotto-condizione B (senza Sponsor, ma con Whitespace Prioritario):** se non c'è Sponsor ma esiste almeno una riga con `systemTrigger.includes("ALTO POTENZIALE")` e `!presidioAttuale.startsWith("Proprietario")`.
      - **Contenuto:** segnala il *Whitespace Prioritario non Presidiato* sulle aree identificate.
 4. **Posizioni Competitor da Attaccare (`type: "purple"`):**
    - **Condizione:** esiste almeno una riga con `presidioAttuale === "Competitor"`.

@@ -1,6 +1,6 @@
 # Salesia AI Assistant Contract — SSOT (`v1.3.0`)
 
-**App Target:** Cerved Account Intelligence & Whitespace Radar (`v2.9`)  
+**App Target:** Corporate Account Intelligence & Whitespace Radar (`v2.9`)  
 **Tabella Supabase:** `salesia_interactions` + aggiornamento `need_centers`
 
 ---
@@ -31,7 +31,7 @@ Quando `intent === "verbatim"`, il parser/estrattore restituisce un oggetto stru
 | `qualitaPivot` | `QualitaPivot \| null` | Enum esatto (es. `sponsor`/`pivot`/`alleato` → `"⭐ Sponsor / Pivot"`; `ricettivo`/`neutrale` → `"Neutrale / Ricettivo"`; `freddo`/`transazionale` → `"Transazionale / Freddo"`; `ostile` → `"Ostile / Sponsor Competitor"`). `null` se non rilevato. |
 | `statoNeed` | `StatoNeed \| null` | Enum esatto (es. `urgenza`/`progetto aperto` → `"1. Progetto Aperto / Urgenza"`; `latente` → `"2. Pain Latente"`; `assente` → `"3. Need Assente"`). `null` se non rilevato. |
 | `painSpecifico` | `string \| null` | Sintesi del pain emerso dal verbatim (o `null` se assente). |
-| `presidioAttuale` | `PresidioAttuale \| null` | Enum esatto (es. `Cribis`/`D&B`/`competitor` → `"Competitor"`; `Excel`/`in-house`/`interno` → `"In-House / Excel"`; `Cerved avanzato` → `"Cerved - Avanzato"`; `Cerved base` → `"Cerved - Base/Parziale"`). `null` se non rilevato. |
+| `presidioAttuale` | `PresidioAttuale \| null` | Enum esatto (es. `Cribis`/`D&B`/`competitor` → `"Competitor"`; `Excel`/`in-house`/`interno` → `"In-House / Excel"`; `Proprietario avanzato` → `"Proprietario - Avanzato"`; `Proprietario base` → `"Proprietario - Base/Parziale"`). `null` se non rilevato. |
 | `barrieraLeva` | `string \| null` | Nome referente, competitor o leva/blocco estratto dal testo (es. `"Cribis"`, `"CFO Mario Bianchi"`). |
 | `tipoMossa` | `TipoMossa \| null` | Enum esatto (`DIFESA`, `UPSELLING`, `CROSS-SELLING`, `DISPLACEMENT`, `In Pausa`). `null` se non rilevato. |
 | `prossimaAzione` | `string \| null` | Azione operativa estratta (es. `"Inviare proposta upgrade API"`). `null` se assente. |
@@ -48,14 +48,14 @@ Quando `intent === "verbatim"`, il parser/estrattore restituisce un oggetto stru
    - `kpi_snapshots`: usa `snapshot_date` (`YYYY-MM-DD`) oltre ai campi numerici KPI.
    - `salesia_interactions`: usa le colonne esatte `verbatim_text`, `detected_is_verbatim` (`boolean`), `encoded_patch` (`jsonb`), `assistant_reply` (`text`), `account_id`, `need_center_id`, `confidence`, `applied`.
 3. **Merge non distruttivo:** solo i campi estratti **non null** e validati rispetto a `account_schema.json` vengono applicati alla riga `NeedCenter` target (`account_id` + `need_center_id`). I campi `null` preservano il valore esistente.
-4. **Aggiornamento `need_centers` su Supabase Master:** quando un aggiornamento `verbatim` viene applicato, il client aggiorna la riga corrispondente in `need_centers` su Supabase Master (patch sui campi modificati, con `data_scadenza_azione: null` se vuoto) e aggiorna sincronicamente il mirror locale (`cerved_intelligence_accounts_v2`), ricalcolando diagnosi (`computeRowDiagnosis`), AI Strategic Advisor, KPI, badge e grafici.
+4. **Aggiornamento `need_centers` su Supabase Master:** quando un aggiornamento `verbatim` viene applicato, il client aggiorna la riga corrispondente in `need_centers` su Supabase Master (patch sui campi modificati, con `data_scadenza_azione: null` se vuoto) e aggiorna sincronicamente il mirror locale (`radar_intelligence_accounts_v2`), ricalcolando diagnosi (`computeRowDiagnosis`), AI Strategic Advisor, KPI, badge e grafici.
 5. **Resilienza Offline:** se la chiamata a Supabase fallisce per assenza di rete, l'aggiornamento viene comunque applicato al mirror locale (`localStorage`) con stato badge `Offline Mirror`.
 
 ---
 
-## 4. Motore LLM Basico (`cerved_salesia_llm_config`)
+## 4. Motore LLM Basico (`radar_salesia_llm_config`)
 
-Salesia supporta opzionalmente un **Motore LLM Basico** configurabile lato client e salvato in `localStorage` sotto la chiave `cerved_salesia_llm_config`:
+Salesia supporta opzionalmente un **Motore LLM Basico** configurabile lato client e salvato in `localStorage` sotto la chiave `radar_salesia_llm_config`:
 
 - **Schema Configurazione:**
   ```json

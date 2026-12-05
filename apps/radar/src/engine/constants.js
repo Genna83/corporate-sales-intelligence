@@ -1,12 +1,12 @@
 /**
  * Canonical constants, enums, and formatting helpers for
- * Cerved Account Intelligence & Whitespace Radar (v2.6)
+ * Corporate Account Intelligence & Whitespace Radar (v2.6)
  */
 
 export const STORAGE_KEYS = {
-  ACCOUNTS: "cerved_intelligence_accounts_v2",
-  SNAPSHOTS: "cerved_intelligence_snapshots_v1",
-  THEME: "cerved_theme"
+  ACCOUNTS: "radar_intelligence_accounts_v2",
+  SNAPSHOTS: "radar_intelligence_snapshots_v1",
+  THEME: "radar_theme"
 };
 
 export const KAM_OWNERS = [
@@ -40,7 +40,7 @@ export const NEED_CENTER_NAMES = [
 ];
 
 export const SYSTEM_TRIGGERS = [
-  "🔥 ALTO POTENZIALE (Alert Cerved)",
+  "🔥 ALTO POTENZIALE (Alert Radar)",
   "⚪ Standard"
 ];
 
@@ -69,8 +69,8 @@ export const STATO_NEED = [
 ];
 
 export const PRESIDIO_ATTUALE = [
-  "Cerved - Avanzato",
-  "Cerved - Base/Parziale",
+  "Proprietario - Avanzato",
+  "Proprietario - Base/Parziale",
   "Competitor",
   "In-House / Excel",
   "Scoperto",
@@ -114,7 +114,7 @@ export function escapeHtml(str) {
 }
 
 if (typeof window !== "undefined") {
-  window.CervedConstants = {
+  window.RadarConstants = {
     STORAGE_KEYS,
     KAM_OWNERS,
     CLUSTER_ATECO,

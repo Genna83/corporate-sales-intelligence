@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 Standalone Single-File Bundler for
-Cerved Account Intelligence & Whitespace Radar (v2.6).
+Corporate Account Intelligence & Whitespace Radar (v2.6).
 
 Reads modular ES6+ sources from apps/radar/src/ and bundles them into
 a single zero-dependency standalone HTML file at apps/radar/dist/index.html.
@@ -85,7 +85,7 @@ def build_standalone() -> Path:
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Cerved Account Intelligence &amp; Whitespace Radar — v2.9</title>
+  <title>Corporate Account Intelligence &amp; Whitespace Radar — v2.9</title>
 
   <!-- Google Fonts: Inter & JetBrains Mono -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -104,7 +104,7 @@ def build_standalone() -> Path:
             mono: ['JetBrains Mono', 'monospace']
           }},
           colors: {{
-            cerved: {{
+            radar: {{
               50: '#f0f9ff',
               500: '#0ea5e9',
               600: '#0284c7',
@@ -134,7 +134,7 @@ def build_standalone() -> Path:
 (function () {{
   "use strict";
   try {{
-    if (localStorage.getItem("cerved_theme") === "light") {{
+    if (localStorage.getItem("radar_theme") === "light") {{
       document.documentElement.classList.remove("dark");
     }}
   }} catch (_e) {{}}

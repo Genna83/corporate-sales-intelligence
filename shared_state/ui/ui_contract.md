@@ -1,6 +1,6 @@
 # UI/UX Contract — SSOT (`v1.2.0`)
 
-**App Target:** Cerved Account Intelligence & Whitespace Radar (`v2.8`)  
+**App Target:** Corporate Account Intelligence & Whitespace Radar (`v2.8`)  
 **Fonti:** `docs/SPECIFICHE_FUNZIONALI.md` (§1, §4, §5, §6, §7) e `shared_state/00_MASTER_SPEC.md`
 
 ---
@@ -8,18 +8,18 @@
 ## 1. Stack Tecnologico, CDN & Tema
 
 - **HTML5 semantico**, single-file standalone output (`apps/radar/dist/index.html`).
-- **Tailwind CSS** (CDN) con configurazione custom `cerved-*` e `darkMode: 'class'`.
-  - **Default:** Dark Mode attiva su `<html lang="it" class="dark">` (se `localStorage.getItem("cerved_theme") !== "light"`).
+- **Tailwind CSS** (CDN) con configurazione custom `radar-*` e `darkMode: 'class'`.
+  - **Default:** Dark Mode attiva su `<html lang="it" class="dark">` (se `localStorage.getItem("radar_theme") !== "light"`).
 - **Chart.js `4.4.1`** (CDN: `https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js`).
 - **Lucide Icons** (CDN).
 - **Google Fonts:** `Inter` (UI) e `JetBrains Mono` (valori monetari, P.IVA, percentuali, date).
 - **Persistenza:**
   - **Master DB:** Supabase (`Corporate-Sales-Intelligence`, tabelle `accounts`, `need_centers`, `kpi_snapshots`, `salesia_interactions`).
-  - **Local Mirror (`localStorage`):** `cerved_intelligence_accounts_v2` e `cerved_intelligence_snapshots_v1` (cache locale e resilienza offline).
-  - Preferenza tema: `localStorage` chiave `cerved_theme` (`"dark"` | `"light"`).
+  - **Local Mirror (`localStorage`):** `radar_intelligence_accounts_v2` e `radar_intelligence_snapshots_v1` (cache locale e resilienza offline).
+  - Preferenza tema: `localStorage` chiave `radar_theme` (`"dark"` | `"light"`).
 - **Codifica Cromatica Semantica:**
   - **Rosso (`danger`):** Rischio Churn / Difesa / Scaduto
-  - **Azzurro (`info`/`success`):** Upsell / Cerved / Azione commerciale
+  - **Azzurro (`info`/`success`):** Upsell / Proprietario / Azione commerciale
   - **Verde (`emerald`):** Warm Cross-Sell / Sleeping Giant / Sponsor
   - **Viola (`purple`):** Competitor / Displacement
   - **Ambra (`warning`):** Gatekeeper / In-House / Validazione `"Chi ha detto no?"`
@@ -30,7 +30,7 @@
 
 Struttura flex/grid desktop-first (`min-h-screen`):
 1. **Sidebar Laterale Sinistra** (fissa, larghezza ~260–280px, nascosta in `@media print` con `print:hidden`):
-   - **Header Brand:** logo iconico Cerved (`C`), titolo **"Segmento Corporate"** con badge `Radar` e sottotitolo *"Account Intelligence B2B"*.
+   - **Header Brand:** logo iconico Radar (`R`), titolo **"Segmento Corporate"** con badge `Radar` e sottotitolo *"Account Intelligence B2B"*.
    - **Widget "Metodo 25 Top Account (10+10+5)":** mostra in tempo reale i 3 contatori su tutto il database: `Revenue`, `<6 Mesi`, `Sleeping`.
    - **Menu di Navigazione (4 Tab):**
      1. `1. Executive Radar & BI`
@@ -41,9 +41,9 @@ Struttura flex/grid desktop-first (`min-h-screen`):
      - Indicatore stato DB: badge **Supabase Master** (`Supabase Master • Synced` verde, `Syncing...` azzurro, `Offline Mirror` ambra) con pulsante rapido di risincronizzazione manuale se necessario.
      - Pulsante **Toggle Tema Chiaro/Scuro** (`toggleDarkMode()`) — aggiorna `<html>`, `localStorage`, e re-renderizza i 4 grafici Chart.js con palette aggiornata.
      - Pulsante **Ripristina Dati** (`confirmResetData()`) — richiede conferma (`confirm(...)`) prima di ripristinare gli 8 account demo e mostrare toast.
-     - Pulsante **Esporta JSON** (`exportDataJSON()`) — scarica `Cerved_Account_Intelligence_YYYY-MM-DD.json` e mostra toast.
-     - Pulsante **Importa JSON** (`importDataJSON()`) — apre selettore file `.json`, valida la struttura degli account (array non vuoto con `id`, `accountName`, `needCenters.length === 6`), aggiorna `cerved_intelligence_accounts_v2`, ricalcola tutta la UI e mostra toast di conferma (o errore se file non valido).
-     - Pulsante **Salva Snapshot** (`saveSnapshot()`) — salva lo stato corrente dei KPI in `cerved_intelligence_snapshots_v1`, aggiorna i badge `Δ` in Tab 1 e mostra toast.
+     - Pulsante **Esporta JSON** (`exportDataJSON()`) — scarica `Corporate_Account_Intelligence_YYYY-MM-DD.json` e mostra toast.
+     - Pulsante **Importa JSON** (`importDataJSON()`) — apre selettore file `.json`, valida la struttura degli account (array non vuoto con `id`, `accountName`, `needCenters.length === 6`), aggiorna `radar_intelligence_accounts_v2`, ricalcola tutta la UI e mostra toast di conferma (o errore se file non valido).
+     - Pulsante **Salva Snapshot** (`saveSnapshot()`) — salva lo stato corrente dei KPI in `radar_intelligence_snapshots_v1`, aggiorna i badge `Δ` in Tab 1 e mostra toast.
 
 2. **Area Principale Destra:**
    - **Global Filter Bar (Header Superiore, `print:hidden`):**
@@ -76,7 +76,7 @@ Struttura flex/grid desktop-first (`min-h-screen`):
 - **Split-view (`grid` / `flex`):**
   - **Colonna Sinistra — Selettore Account:** lista scrollabile degli account filtrati. Ogni card mostra: Ragione Sociale, icona stella dorata (`⭐`) se presente almeno uno `⭐ Sponsor / Pivot`, badge Paniere colorato, KAM assegnato, ACV, SoW % e barra di avanzamento SoW.
   - **Area Destra — Scheda Intelligente e Matrice:**
-    - **Header Account:** Ragione Sociale, P.IVA (`JetBrains Mono`), Cluster ATECO, città, dipendenti, KAM, e 4 card riepilogative (`Fatturato`, `ACV Cerved`, `Share of Wallet %`, `Scadenza Contratto`).
+    - **Header Account:** Ragione Sociale, P.IVA (`JetBrains Mono`), Cluster ATECO, città, dipendenti, KAM, e 4 card riepilogative (`Fatturato`, `ACV Attuale`, `Share of Wallet %`, `Scadenza Contratto`).
     - **Box AI Strategic Advisor:** renderizza le card generate da `generateStrategicAdvisorPoints(account)`.
     - **Pulsante esplicito `"Salva Variazioni"`:** salva in `localStorage` e mostra toast `success` (oltre al salvataggio automatico `onchange` su ogni controllo).
     - **Tabella Interattiva dei 6 Centri di Bisogno (10 colonne):**
@@ -117,7 +117,7 @@ Struttura flex/grid desktop-first (`min-h-screen`):
 ## 4. Modale "Nuovo Account", Toast e `@media print`
 
 ### 4.1 Modale "Nuovo Account"
-- Campi obbligatori: `Ragione Sociale`, `Partita IVA`, `KAM Assegnato`, `Cluster Settore (ATECO)`, `Paniere Strategico`, `ACV Attuale Cerved (€)`, `Potenziale Stimato Cerved (€)`.
+- Campi obbligatori: `Ragione Sociale`, `Partita IVA`, `KAM Assegnato`, `Cluster Settore (ATECO)`, `Paniere Strategico`, `ACV Attuale (€)`, `Potenziale Stimato (€)`.
 - Campi opzionali: `Fatturato Azienda` (default `"50M €"`), `Scadenza Contratto` (default `"2027-01-31"`).
 - Conferma: crea account con i 6 NeedCenter pre-inizializzati (vedi `kpi_formulas.md` §4.3), inserisce in testa (`unshift`), salva in `localStorage`, aggiorna UI, chiude modale, apre Tab 2 sull'account creato e mostra toast.
 

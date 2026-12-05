@@ -521,8 +521,8 @@ export async function createAndApplySalesiaAccount() {
     kamOwner: KAM_OWNERS[0],
     clusterAteco: CLUSTER_ATECO[0],
     panierType: PANIER_TYPES[2],
-    acvCervedAttuale: 0,
-    potenzialeStimatoCerved: 80000
+    acvAttuale: 0,
+    potenzialeStimato: 80000
   });
 
   appState.accounts.unshift(newAcc);

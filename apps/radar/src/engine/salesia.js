@@ -251,10 +251,10 @@ export function extractSalesiaUpdate(inputText, accounts = [], selectedAccountId
     presidioAttuale = "Competitor";
   } else if (/\b(excel|in-house|fatto\s*in\s*casa|internamente|manuale)\b/i.test(lower)) {
     presidioAttuale = "In-House / Excel";
-  } else if (/\b(cerved\s*avanzato|api\s*cerved|integrat[oa]\s*cerved)\b/i.test(lower)) {
-    presidioAttuale = "Cerved - Avanzato";
-  } else if (/\b(cerved\s*base|cerved\s*parziale|pacchetto\s*base)\b/i.test(lower)) {
-    presidioAttuale = "Cerved - Base/Parziale";
+  } else if (/\b(proprietario\s*avanzato|api\s*proprietari[ae]|integrat[oa]\s*avanzat[oa])\b/i.test(lower)) {
+    presidioAttuale = "Proprietario - Avanzato";
+  } else if (/\b(proprietario\s*base|proprietario\s*parziale|pacchetto\s*base)\b/i.test(lower)) {
+    presidioAttuale = "Proprietario - Base/Parziale";
   }
 
   // Tipo Mossa
@@ -427,7 +427,7 @@ export function generateSalesiaChatReply(inputText, accounts = [], battlecards =
         const urgency =
           (hasChurn ? 100 : 0) +
           (days !== null && days <= 90 ? 60 : days !== null && days <= 180 ? 30 : 0) +
-          Math.round((Number(acc.acvCervedAttuale) || 0) / 5000);
+          Math.round((Number(acc.acvAttuale) || 0) / 5000);
         return { acc, days, hasChurn, urgency };
       })
       .sort((a, b) => b.urgency - a.urgency)
@@ -438,7 +438,7 @@ export function generateSalesiaChatReply(inputText, accounts = [], battlecards =
     }
     const lines = scored.map(
       (s, i) =>
-        `${i + 1}. ${s.acc.accountName} (${s.acc.kamOwner}) — ACV ${formatCurrency(s.acc.acvCervedAttuale)}, rinnovo ${s.acc.dataScadenzaContratto}${s.hasChurn ? " [🚨 CHURN_RISK]" : ""}`
+        `${i + 1}. ${s.acc.accountName} (${s.acc.kamOwner}) — ACV ${formatCurrency(s.acc.acvAttuale)}, rinnovo ${s.acc.dataScadenzaContratto}${s.hasChurn ? " [🚨 CHURN_RISK]" : ""}`
     );
     return `Top 3 priorità operative di oggi:\n${lines.join("\n")}`;
   }
@@ -459,7 +459,7 @@ export function generateSalesiaChatReply(inputText, accounts = [], battlecards =
       .slice(0, 2)
       .map((nc) => `${nc.name}: ${nc.prossimaAzione}`);
 
-    return `Brief su ${acc.accountName} (${acc.clusterAteco}, KAM ${acc.kamOwner}):\n• ACV ${formatCurrency(acc.acvCervedAttuale)} / Potenziale ${formatCurrency(acc.potenzialeStimatoCerved)} (SoW ${sow}%)\n• Scadenza contratto: ${acc.dataScadenzaContratto}\n• Rischi Churn: ${churnAreas.length ? churnAreas.join(", ") : "Nessuno"}\n• Sponsor interni: ${sponsors.length ? sponsors.join(", ") : "Nessuno mappato"}${openActions.length ? `\n• Prossime azioni: ${openActions.join(" | ")}` : ""}`;
+    return `Brief su ${acc.accountName} (${acc.clusterAteco}, KAM ${acc.kamOwner}):\n• ACV ${formatCurrency(acc.acvAttuale)} / Potenziale ${formatCurrency(acc.potenzialeStimato)} (SoW ${sow}%)\n• Scadenza contratto: ${acc.dataScadenzaContratto}\n• Rischi Churn: ${churnAreas.length ? churnAreas.join(", ") : "Nessuno"}\n• Sponsor interni: ${sponsors.length ? sponsors.join(", ") : "Nessuno mappato"}${openActions.length ? `\n• Prossime azioni: ${openActions.join(" | ")}` : ""}`;
   }
 
   // 3. Churn risk
@@ -473,7 +473,7 @@ export function generateSalesiaChatReply(inputText, accounts = [], battlecards =
     const list = atRisk
       .map(
         (a) =>
-          `• ${a.accountName} (${formatCurrency(a.acvCervedAttuale)}, scad. ${a.dataScadenzaContratto})`
+          `• ${a.accountName} (${formatCurrency(a.acvAttuale)}, scad. ${a.dataScadenzaContratto})`
       )
       .join("\n");
     return `Ho rilevato ${atRisk.length} account con righe CHURN_RISK (Account Risk: ${formatCurrency(kpis.churnRiskValue)}, Line Risk: ${formatCurrency(kpis.lineRiskValue)}):\n${list}`;

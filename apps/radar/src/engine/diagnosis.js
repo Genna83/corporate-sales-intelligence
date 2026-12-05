@@ -17,7 +17,7 @@ export function computeRowDiagnosis(row, account) {
 
   // 1. CHURN_RISK (danger)
   if (
-    presidio.startsWith("Cerved") &&
+    presidio.startsWith("Proprietario") &&
     (ancoraggio === "Solo L3 - Inesplorato sopra" ||
       ancoraggio === "Solo L3 - Bloccati dal contatto")
   ) {
@@ -26,13 +26,13 @@ export function computeRowDiagnosis(row, account) {
       level: "danger",
       label: "🚨 ALLARME CHURN",
       advice:
-        "Attivare manovra di salita a L1/L2 entro 15 giorni con supporto del Management Cerved per blindare il rinnovo."
+        "Attivare manovra di salita a L1/L2 entro 15 giorni con supporto del Management per blindare il rinnovo."
     };
   }
 
   // 2. UPSELL_READY (success)
   if (
-    presidio === "Cerved - Base/Parziale" &&
+    presidio === "Proprietario - Base/Parziale" &&
     (ancoraggio === "L1 Attivo (C-Level)" ||
       ancoraggio === "L2 Attivo (Decision Maker)")
   ) {
@@ -91,7 +91,7 @@ export function computeRowDiagnosis(row, account) {
     level: "slate",
     label: "⚪ STANDARD",
     advice:
-      "Presidio regolare o area non prioritaria. Monitorare eventuali nuovi trigger Cerved."
+      "Presidio regolare o area non prioritaria. Monitorare eventuali nuovi trigger."
   };
 }
 
@@ -116,8 +116,8 @@ export function generateStrategicAdvisorPoints(account) {
 
   const points = [];
   const needCenters = account.needCenters;
-  const acv = Number(account.acvCervedAttuale) || 0;
-  const pot = Number(account.potenzialeStimatoCerved) || 0;
+  const acv = Number(account.acvAttuale) || 0;
+  const pot = Number(account.potenzialeStimato) || 0;
   const sowPct = pot > 0 ? (acv / pot) * 100 : 0;
 
   // 1. Rischio Churn Immediato
@@ -129,7 +129,7 @@ export function generateStrategicAdvisorPoints(account) {
     points.push({
       type: "danger",
       title: "Rischio Churn Immediato",
-      text: `ACV a rischio: ${formatCurrency(acv)} (scadenza ${account.dataScadenzaContratto}). Presidio Cerved limitato a L3 su: ${areas}. Attivare salita a L1/L2.`
+      text: `ACV a rischio: ${formatCurrency(acv)} (scadenza ${account.dataScadenzaContratto}). Presidio limitato a L3 su: ${areas}. Attivare salita a L1/L2.`
     });
   }
 
@@ -138,7 +138,7 @@ export function generateStrategicAdvisorPoints(account) {
     points.push({
       type: "emerald",
       title: "Sleeping Giant / Basso SoW",
-      text: `Fatturato ${account.fatturatoAzienda} e potenziale Cerved ${formatCurrency(pot)}, ma ACV attuale fermo a ${formatCurrency(acv)} (SoW ${sowPct.toFixed(1)}%). Ampio margine di espansione.`
+      text: `Fatturato ${account.fatturatoAzienda} e potenziale ${formatCurrency(pot)}, ma ACV attuale fermo a ${formatCurrency(acv)} (SoW ${sowPct.toFixed(1)}%). Ampio margine di espansione.`
     });
   }
 
@@ -164,7 +164,7 @@ export function generateStrategicAdvisorPoints(account) {
     const uncoveredHighPot = needCenters.filter(
       (nc) =>
         nc.systemTrigger.includes("ALTO POTENZIALE") &&
-        !nc.presidioAttuale.startsWith("Cerved")
+        !nc.presidioAttuale.startsWith("Proprietario")
     );
     if (uncoveredHighPot.length > 0) {
       const targetNames = uncoveredHighPot.map((r) => r.name).join(", ");
@@ -194,7 +194,7 @@ export function generateStrategicAdvisorPoints(account) {
     points.push({
       type: "slate",
       title: "Stato Regolare",
-      text: "Presidio Cerved equilibrato e relazioni L1/L2 attive sulle aree principali. Continuare il monitoraggio periodico dei trigger."
+      text: "Presidio equilibrato e relazioni L1/L2 attive sulle aree principali. Continuare il monitoraggio periodico dei trigger."
     });
   }
 
