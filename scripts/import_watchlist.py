@@ -395,6 +395,7 @@ def sync_to_supabase(accounts):
                 "citta": a["citta"],
                 "dipendenti": a["dipendenti"],
                 "note_strategiche": a["noteStrategiche"],
+                "business_info": a.get("businessInfo"),
             }
             for a in chunk
         ]
