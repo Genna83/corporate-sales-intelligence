@@ -134,8 +134,7 @@ Rispondi ESCLUSIVAMENTE in JSON valido con questo schema esatto:
         generationConfig: {
           temperature: 0.25,
           maxOutputTokens: 2048,
-          responseMimeType: "application/json",
-          thinkingConfig: { thinkingBudget: 0 }
+          responseMimeType: "application/json"
         }
       })
     });
