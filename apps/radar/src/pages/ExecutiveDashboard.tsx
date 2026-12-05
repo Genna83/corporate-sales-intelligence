@@ -46,6 +46,9 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
     };
   });
 
+  const PORTFOLIO_DISPLAY_LIMIT = 50;
+  const displayedAccounts = accounts.slice(0, PORTFOLIO_DISPLAY_LIMIT);
+
   return (
     <div className="space-y-4 sm:space-y-6">
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
@@ -97,79 +100,87 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
             Portafoglio Account — Sintesi Esecutiva
           </h3>
           <span className="text-xs text-slate-500 dark:text-slate-400">
-            Tocca un account per aprire la matrice
+            {accounts.length > PORTFOLIO_DISPLAY_LIMIT
+              ? `Mostrati ${PORTFOLIO_DISPLAY_LIMIT} di ${accounts.length.toLocaleString("it-IT")} — usa la ricerca per filtrare`
+              : `${accounts.length} account — tocca un account per aprire la matrice`}
           </span>
         </div>
 
-        {/* Mobile Card List */}
-        <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
-          {accounts.map((acc) => {
-            const sow =
-              acc.potenzialeStimato > 0
-                ? ((acc.acvAttuale / acc.potenzialeStimato) * 100).toFixed(1)
-                : "0.0";
-            return (
-              <button
-                key={acc.id}
-                type="button"
-                onClick={() => onSelectAccount(acc.id)}
-                className="w-full text-left p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 active:bg-slate-100 dark:active:bg-slate-800 transition-colors space-y-2.5"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
-                      {acc.accountName}
+        {accounts.length === 0 ? (
+          <div className="p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+            Nessun account trovato per i filtri selezionati.
+          </div>
+        ) : (
+          <>
+            {/* Mobile Card List */}
+            <div className="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+              {displayedAccounts.map((acc) => {
+                const sow =
+                  acc.potenzialeStimato > 0
+                    ? ((acc.acvAttuale / acc.potenzialeStimato) * 100).toFixed(1)
+                    : "0.0";
+                return (
+                  <button
+                    key={acc.id}
+                    type="button"
+                    onClick={() => onSelectAccount(acc.id)}
+                    className="w-full text-left p-4 hover:bg-slate-50 dark:hover:bg-slate-800/50 active:bg-slate-100 dark:active:bg-slate-800 transition-colors space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-slate-900 dark:text-white truncate">
+                          {acc.accountName}
+                        </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                          {acc.kamOwner} · {acc.clusterAteco}
+                        </div>
+                      </div>
+                      <span className="shrink-0 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-mono-num font-semibold text-slate-700 dark:text-slate-300">
+                        SoW {sow}%
+                      </span>
                     </div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                      {acc.kamOwner} · {acc.clusterAteco}
-                    </div>
-                  </div>
-                  <span className="shrink-0 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-[11px] font-mono-num font-semibold text-slate-700 dark:text-slate-300">
-                    SoW {sow}%
-                  </span>
-                </div>
 
-                <div className="grid grid-cols-3 gap-2 text-xs pt-1">
-                  <div>
-                    <div className="text-[10px] uppercase text-slate-400">ACV</div>
-                    <div className="font-mono-num font-semibold text-sky-600 dark:text-sky-400">
-                      {formatCurrency(acc.acvAttuale)}
+                    <div className="grid grid-cols-3 gap-2 text-xs pt-1">
+                      <div>
+                        <div className="text-[10px] uppercase text-slate-400">ACV</div>
+                        <div className="font-mono-num font-semibold text-sky-600 dark:text-sky-400">
+                          {formatCurrency(acc.acvAttuale)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-[10px] uppercase text-slate-400">Potenziale</div>
+                        <div className="font-mono-num text-slate-700 dark:text-slate-300">
+                          {formatCurrency(acc.potenzialeStimato)}
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[10px] uppercase text-slate-400">Scadenza</div>
+                        <div className="font-mono-num text-slate-500 dark:text-slate-400">
+                          {acc.dataScadenzaContratto}
+                        </div>
+                      </div>
                     </div>
-                  </div>
-                  <div>
-                    <div className="text-[10px] uppercase text-slate-400">Potenziale</div>
-                    <div className="font-mono-num text-slate-700 dark:text-slate-300">
-                      {formatCurrency(acc.potenzialeStimato)}
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[10px] uppercase text-slate-400">Scadenza</div>
-                    <div className="font-mono-num text-slate-500 dark:text-slate-400">
-                      {acc.dataScadenzaContratto}
-                    </div>
-                  </div>
-                </div>
-              </button>
-            );
-          })}
-        </div>
+                  </button>
+                );
+              })}
+            </div>
 
-        {/* Desktop Table */}
-        <div className="hidden md:block overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 uppercase font-semibold">
-              <tr>
-                <th className="px-4 py-3">Account</th>
-                <th className="px-4 py-3">KAM</th>
-                <th className="px-4 py-3">Cluster</th>
-                <th className="px-4 py-3 text-right">ACV Attuale</th>
-                <th className="px-4 py-3 text-right">Potenziale</th>
-                <th className="px-4 py-3 text-right">SoW %</th>
-                <th className="px-4 py-3">Scadenza</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-              {accounts.map((acc) => {
+            {/* Desktop Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 uppercase font-semibold">
+                  <tr>
+                    <th className="px-4 py-3">Account</th>
+                    <th className="px-4 py-3">KAM</th>
+                    <th className="px-4 py-3">Cluster</th>
+                    <th className="px-4 py-3 text-right">ACV Attuale</th>
+                    <th className="px-4 py-3 text-right">Potenziale</th>
+                    <th className="px-4 py-3 text-right">SoW %</th>
+                    <th className="px-4 py-3">Scadenza</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
+                  {displayedAccounts.map((acc) => {
                 const sow =
                   acc.potenzialeStimato > 0
                     ? ((acc.acvAttuale / acc.potenzialeStimato) * 100).toFixed(1)
@@ -201,6 +212,8 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
             </tbody>
           </table>
         </div>
+          </>
+        )}
       </div>
     </div>
   );

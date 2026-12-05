@@ -179,16 +179,44 @@ async function supabaseFetch(path: string, options: any = {}) {
   }
 }
 
+async function fetchAllPaginated(basePath: string, pageSize = 1000) {
+  const allRows: any[] = [];
+  let offset = 0;
+  while (true) {
+    const sep = basePath.includes("?") ? "&" : "?";
+    const res = await supabaseFetch(`${basePath}${sep}limit=${pageSize}&offset=${offset}`);
+    if (!res.ok) {
+      return res;
+    }
+    const page = Array.isArray(res.data) ? res.data : [];
+    allRows.push(...page);
+    if (page.length < pageSize) {
+      break;
+    }
+    offset += pageSize;
+  }
+  return { ok: true, data: allRows, error: null };
+}
+
 export async function fetchAllAccountsFromSupabase() {
   const [accRes, ncRes] = await Promise.all([
-    supabaseFetch("accounts?select=*&order=id.asc"),
-    supabaseFetch("need_centers?select=*&order=position.asc")
+    fetchAllPaginated("accounts?select=*&order=id.asc"),
+    fetchAllPaginated("need_centers?select=*&order=account_id.asc,position.asc,id.asc")
   ]);
   if (!accRes.ok || !ncRes.ok) {
     return { ok: false, data: null, error: accRes.error || ncRes.error };
   }
+  const ncsByAccount = new Map<string, any[]>();
+  for (const nc of ncRes.data || []) {
+    const list = ncsByAccount.get(nc.account_id);
+    if (list) {
+      list.push(nc);
+    } else {
+      ncsByAccount.set(nc.account_id, [nc]);
+    }
+  }
   const accounts = (accRes.data || []).map((row) =>
-    mapDbToAccount(row, ncRes.data || [])
+    mapDbToAccount(row, ncsByAccount.get(row.id) || [])
   );
   return { ok: true, data: accounts, error: null };
 }

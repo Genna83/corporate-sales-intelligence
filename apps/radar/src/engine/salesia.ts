@@ -618,6 +618,69 @@ export function generateSalesiaChatReply(
 
 export const SALESIA_EDGE_FUNCTION_URL = `${SUPABASE_CONFIG.url}/functions/v1/salesia-llm`;
 
+export function selectSmartAccountsForLlm(
+  accounts: any[] = [],
+  text = "",
+  selectedAccountId: string | null = null
+) {
+  const list = Array.isArray(accounts) ? accounts : [];
+  const picked = new Map<string, any>();
+
+  // 1) Selected account
+  if (selectedAccountId) {
+    const sel = list.find((a) => a.id === selectedAccountId);
+    if (sel) {
+      picked.set(sel.id, sel);
+    }
+  }
+
+  // 2) Accounts whose name (or distinctive token >= 4 chars) appears in message
+  const textLower = (text || "").toLowerCase();
+  if (textLower) {
+    for (const acc of list) {
+      if (picked.size >= 20) break;
+      if (!acc || picked.has(acc.id)) continue;
+      const nameLower = (acc.accountName || "").toLowerCase();
+      if (nameLower && textLower.includes(nameLower)) {
+        picked.set(acc.id, acc);
+        continue;
+      }
+      const tokens = nameLower
+        .split(/\s+/)
+        .filter((t) => t.length >= 4 && !GENERIC_LEGAL_TOKENS.has(t));
+      if (tokens.some((tok) => textLower.includes(tok))) {
+        picked.set(acc.id, acc);
+      }
+    }
+  }
+
+  // 3) Top 15 accounts by acvAttuale / urgency
+  const scored = [...list]
+    .map((acc) => {
+      const days = daysToRenewal(acc);
+      const hasChurn = (acc.needCenters || []).some(
+        (nc) => computeRowDiagnosis(nc, acc).code === "CHURN_RISK"
+      );
+      const urgencyScore =
+        (Number(acc.acvAttuale) || 0) +
+        (hasChurn ? 100000 : 0) +
+        (days !== null && days <= 90 ? 50000 : days !== null && days <= 180 ? 20000 : 0) +
+        (Number(acc.potenzialeStimato) || 0) * 0.1;
+      return { acc, urgencyScore };
+    })
+    .sort((a, b) => b.urgencyScore - a.urgencyScore)
+    .slice(0, 15);
+
+  for (const { acc } of scored) {
+    if (picked.size >= 20) break;
+    if (acc && !picked.has(acc.id)) {
+      picked.set(acc.id, acc);
+    }
+  }
+
+  return Array.from(picked.values()).slice(0, 20);
+}
+
 async function callSalesiaEdgeFunction(
   text,
   accounts,
@@ -629,7 +692,8 @@ async function callSalesiaEdgeFunction(
     throw new Error("fetch_unavailable");
   }
   const kpis = computeDashboardKPIs(accounts || []);
-  const fullAccounts = (accounts || []).map((a) => ({
+  const smartSubset = selectSmartAccountsForLlm(accounts || [], text, selectedAccountId);
+  const fullAccounts = smartSubset.map((a) => ({
     id: a.id,
     accountName: a.accountName,
     clusterAteco: a.clusterAteco,
@@ -640,6 +704,7 @@ async function callSalesiaEdgeFunction(
     sowPct: Number(computeAccountSoW(a).toFixed(1)),
     daysToRenewal: daysToRenewal(a),
     hasSponsor: hasAccountSponsor(a),
+    ...(a.businessInfo ? { businessInfo: a.businessInfo } : {}),
     needCenters: (a.needCenters || []).map((nc) => ({
       id: nc.id,
       name: nc.name,

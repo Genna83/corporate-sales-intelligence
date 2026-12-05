@@ -24,16 +24,24 @@ import {
   filterAccounts,
   createNewAccountObject,
   validateImportedAccounts,
-  createSnapshotObject
+  createSnapshotObject,
+  enrichAccountsWithBusinessInfo,
+  loadAccounts,
+  saveAccounts
 } from "../store";
 import { DEMO_ACCOUNTS } from "../../data/demoAccounts";
+import {
+  REAL_WATCHLIST_ACCOUNTS,
+  BUSINESS_INFO_BY_ID
+} from "../../data/realWatchlist";
 import { BATTLECARDS } from "../../data/battlecards";
 import {
   classifySalesiaIntent,
   extractSalesiaUpdate,
   applySalesiaPatch,
   generateSalesiaChatReply,
-  processSalesiaMessage
+  processSalesiaMessage,
+  selectSmartAccountsForLlm
 } from "../salesia";
 import {
   SUPABASE_CONFIG,
@@ -43,7 +51,8 @@ import {
   mapDbToNeedCenter,
   mapSnapshotToDb,
   mapDbToSnapshot,
-  mapSalesiaInteractionToDb
+  mapSalesiaInteractionToDb,
+  fetchAllAccountsFromSupabase
 } from "../supabaseClient";
 
 function makeRow(overrides: Record<string, any> = {}) {
@@ -652,3 +661,146 @@ describe("Supabase Mappers", () => {
     expect(dbInter.applied).toBe(true);
   });
 });
+
+// ============================================================================
+// 7. REAL WATCHLIST, BUSINESS INFO, SUPABASE PAGINATION & SALESIA SUBSET
+// ============================================================================
+describe("Real Watchlist & BusinessInfo Integration", () => {
+  it("loads 1,428 real accounts and builds BUSINESS_INFO_BY_ID", () => {
+    expect(REAL_WATCHLIST_ACCOUNTS.length).toBe(1428);
+    const first = REAL_WATCHLIST_ACCOUNTS[0];
+    expect(first.id).toBeTruthy();
+    expect(first.needCenters.length).toBe(6);
+    expect(first.businessInfo).toBeDefined();
+    expect(BUSINESS_INFO_BY_ID[first.id]).toEqual(first.businessInfo);
+  });
+
+  it("saveAccounts strips businessInfo and loadAccounts re-enriches from BUSINESS_INFO_BY_ID", () => {
+    const sample = REAL_WATCHLIST_ACCOUNTS.slice(0, 3);
+    const storeMap = new Map<string, string>();
+    const origLS = (globalThis as any).localStorage;
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => storeMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storeMap.set(k, v);
+      }
+    };
+
+    try {
+      saveAccounts(sample);
+      const rawSaved = Array.from(storeMap.values())[0];
+      expect(rawSaved).toBeTruthy();
+      const parsedSaved = JSON.parse(rawSaved);
+      expect(parsedSaved[0].businessInfo).toBeUndefined();
+
+      const reloaded = loadAccounts([]);
+      expect(reloaded.length).toBe(3);
+      expect(reloaded[0].businessInfo).toEqual(BUSINESS_INFO_BY_ID[sample[0].id]);
+    } finally {
+      (globalThis as any).localStorage = origLS;
+    }
+
+    const enriched = enrichAccountsWithBusinessInfo([
+      { ...sample[0], businessInfo: undefined }
+    ]);
+    expect(enriched[0].businessInfo).toEqual(BUSINESS_INFO_BY_ID[sample[0].id]);
+  });
+
+  it("fetchAllAccountsFromSupabase paginates beyond 1,000 rows for accounts and need_centers", async () => {
+    const origFetch = globalThis.fetch;
+    const requestedUrls: string[] = [];
+
+    const fakeAccountsPage1 = Array.from({ length: 1000 }, (_, i) => ({
+      id: `wl_${i}`,
+      account_name: `Company ${i}`,
+      piva: "IT00000000000",
+      kam_owner: "Marco Rossi",
+      cluster_ateco: "Servizi & Tech B2B",
+      panier_type: "Altro",
+      fatturato_azienda: "10M €",
+      fatturato_num: 10000000,
+      acv_attuale: 0,
+      potenziale_stimato: 15000,
+      data_scadenza_contratto: "2027-12-31"
+    }));
+    const fakeAccountsPage2 = Array.from({ length: 428 }, (_, i) => ({
+      id: `wl_${1000 + i}`,
+      account_name: `Company ${1000 + i}`,
+      piva: "IT00000000000",
+      kam_owner: "Marco Rossi",
+      cluster_ateco: "Servizi & Tech B2B",
+      panier_type: "Altro",
+      fatturato_azienda: "10M €",
+      fatturato_num: 10000000,
+      acv_attuale: 0,
+      potenziale_stimato: 15000,
+      data_scadenza_contratto: "2027-12-31"
+    }));
+
+    const makeNcRow = (accId: string, pos: number) => ({
+      id: `${accId}_nc_${pos}`,
+      account_id: accId,
+      position: pos,
+      name: NEED_CENTER_NAMES[pos - 1],
+      system_trigger: "⚪ Standard",
+      system_trigger_reason: "",
+      ancoraggio: "Vuoto - Inesplorato",
+      qualita_pivot: "N/A",
+      stato_need: "4. Ignoto",
+      pain_specifico: "",
+      presidio_attuale: "Scoperto",
+      barriera_leva: "",
+      tipo_mossa: "⏸️ In Pausa / Non prioritario",
+      prossima_azione: "",
+      data_scadenza_azione: null,
+      completata: false
+    });
+
+    const allNcRows: any[] = [];
+    for (let i = 0; i < 1428; i++) {
+      allNcRows.push(makeNcRow(`wl_${i}`, 1));
+    }
+
+    globalThis.fetch = (async (url: string) => {
+      requestedUrls.push(url);
+      const u = new URL(url);
+      const limit = Number(u.searchParams.get("limit") || "1000");
+      const offset = Number(u.searchParams.get("offset") || "0");
+      let payload: any[] = [];
+      if (url.includes("/accounts?")) {
+        payload = offset === 0 ? fakeAccountsPage1 : fakeAccountsPage2;
+      } else if (url.includes("/need_centers?")) {
+        payload = allNcRows.slice(offset, offset + limit);
+      }
+      return {
+        ok: true,
+        text: async () => JSON.stringify(payload)
+      } as any;
+    }) as any;
+
+    try {
+      const res = await fetchAllAccountsFromSupabase();
+      expect(res.ok).toBe(true);
+      expect(res.data?.length).toBe(1428);
+      expect(res.data?.[1427].needCenters.length).toBe(1);
+      expect(requestedUrls.some((u) => u.includes("accounts?") && u.includes("offset=1000"))).toBe(true);
+      expect(requestedUrls.some((u) => u.includes("need_centers?") && u.includes("offset=1000"))).toBe(true);
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("selectSmartAccountsForLlm caps at <= 20 accounts and prioritizes selected + mentioned + top ACV", () => {
+    const selected = REAL_WATCHLIST_ACCOUNTS[500];
+    const mentioned = REAL_WATCHLIST_ACCOUNTS[10];
+    const subset = selectSmartAccountsForLlm(
+      REAL_WATCHLIST_ACCOUNTS,
+      `Fammi un brief su ${mentioned.accountName}`,
+      selected.id
+    );
+    expect(subset.length).toBeLessThanOrEqual(20);
+    expect(subset.some((a) => a.id === selected.id)).toBe(true);
+    expect(subset.some((a) => a.id === mentioned.id)).toBe(true);
+  });
+});
+

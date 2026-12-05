@@ -8,7 +8,9 @@ import {
   Printer,
   Menu,
   SlidersHorizontal,
-  ChevronUp
+  ChevronUp,
+  Search,
+  X
 } from "lucide-react";
 import { TabId } from "./Sidebar";
 
@@ -22,6 +24,8 @@ interface HeaderProps {
   kamFilter: string;
   onKamFilterChange: (kam: string) => void;
   kamOptions: string[];
+  searchQuery: string;
+  onSearchQueryChange: (query: string) => void;
   onOpenMobileMenu: () => void;
 }
 
@@ -43,6 +47,8 @@ export const Header: React.FC<HeaderProps> = ({
   kamFilter,
   onKamFilterChange,
   kamOptions,
+  searchQuery,
+  onSearchQueryChange,
   onOpenMobileMenu
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -54,7 +60,7 @@ export const Header: React.FC<HeaderProps> = ({
       className="sticky top-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-3 sm:px-6 py-2.5 lg:py-3 no-print"
     >
       {/* Top Bar */}
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap lg:flex-nowrap items-center justify-between gap-2 lg:gap-3">
         {/* Mobile: Hamburger + Compact Title */}
         <div className="flex items-center gap-2 min-w-0 lg:hidden">
           <button
@@ -76,7 +82,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
 
         {/* Desktop: KAM Filter */}
-        <div className="hidden lg:flex items-center gap-3">
+        <div className="hidden lg:flex items-center gap-2.5 shrink-0">
           <label className="text-xs font-semibold text-slate-500 dark:text-slate-400">
             Filtro KAM:
           </label>
@@ -92,6 +98,29 @@ export const Header: React.FC<HeaderProps> = ({
               </option>
             ))}
           </select>
+        </div>
+
+        {/* Global Search Bar (visible on both desktop and mobile) */}
+        <div className="order-3 w-full lg:order-none lg:flex-1 lg:max-w-md relative">
+          <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchQueryChange(e.target.value)}
+            placeholder="Cerca azienda, P.IVA, città, ATECO, gruppo..."
+            aria-label="Ricerca globale account"
+            className="w-full min-h-[38px] lg:min-h-[34px] pl-8 pr-8 py-1.5 text-xs rounded-xl lg:rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40 focus:border-sky-500 transition-colors"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onSearchQueryChange("")}
+              aria-label="Cancella ricerca"
+              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-md text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-200/60 dark:hover:bg-slate-700/60 transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         {/* Right Actions */}

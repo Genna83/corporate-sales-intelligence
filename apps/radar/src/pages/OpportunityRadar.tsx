@@ -102,6 +102,10 @@ export const OpportunityRadar: React.FC<OpportunityRadarProps> = ({
     }
   ];
 
+  const QUADRANT_DISPLAY_LIMIT = 40;
+  const TODO_DISPLAY_LIMIT = 40;
+  const visibleTodoItems = todoItems.slice(0, TODO_DISPLAY_LIMIT);
+
   return (
     <div className="space-y-6">
       {/* Sezione 1 — Radar Opportunità & Minacce (4 Quadranti Azionabili) */}
@@ -118,99 +122,110 @@ export const OpportunityRadar: React.FC<OpportunityRadarProps> = ({
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 sm:gap-5">
-          {quadrantConfigs.map((q) => (
-            <div
-              key={q.key}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden flex flex-col"
-            >
-              <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${q.headerBg}`}>
-                <div className="min-w-0">
-                  <h3 className={`text-sm font-bold truncate ${q.titleCls}`}>{q.title}</h3>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {q.subtitle}
-                  </p>
-                </div>
-                <span
-                  className={`shrink-0 min-w-[26px] h-6 px-2 rounded-full text-xs font-mono-num font-bold flex items-center justify-center ${q.countCls}`}
-                >
-                  {q.items.length}
-                </span>
-              </div>
-
-              <div className="p-3 space-y-2.5 max-h-[380px] overflow-y-auto">
-                {q.items.length === 0 ? (
-                  <div className="py-8 text-center text-xs text-slate-400 dark:text-slate-500">
-                    Nessuna posizione attiva in questo quadrante.
+          {quadrantConfigs.map((q) => {
+            const visibleItems = q.items.slice(0, QUADRANT_DISPLAY_LIMIT);
+            return (
+              <div
+                key={q.key}
+                className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden flex flex-col"
+              >
+                <div className={`px-4 py-3 border-b flex items-center justify-between gap-2 ${q.headerBg}`}>
+                  <div className="min-w-0">
+                    <h3 className={`text-sm font-bold truncate ${q.titleCls}`}>{q.title}</h3>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                      {q.subtitle}
+                    </p>
                   </div>
-                ) : (
-                  q.items.map((item: any, idx: number) => {
-                    const badgeStyle =
-                      RENEWAL_BADGE_STYLES[item.renewalBadge?.level || "slate"] ||
-                      RENEWAL_BADGE_STYLES.slate;
-                    return (
-                      <div
-                        key={`${item.account.id}_${item.row.id}_${idx}`}
-                        className={`p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 transition-colors space-y-2 ${q.cardBorder}`}
-                      >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
-                              {item.account.accountName}
-                            </div>
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                              {item.row.name} · {item.account.kamOwner}
-                            </div>
-                          </div>
-                          <span
-                            className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-mono-num font-semibold ${badgeStyle}`}
+                  <span
+                    className={`shrink-0 min-w-[26px] h-6 px-2 rounded-full text-xs font-mono-num font-bold flex items-center justify-center ${q.countCls}`}
+                  >
+                    {q.items.length}
+                  </span>
+                </div>
+
+                <div className="p-3 space-y-2.5 max-h-[380px] overflow-y-auto">
+                  {q.items.length === 0 ? (
+                    <div className="py-8 text-center text-xs text-slate-400 dark:text-slate-500">
+                      Nessuna posizione attiva in questo quadrante.
+                    </div>
+                  ) : (
+                    <>
+                      {visibleItems.map((item: any, idx: number) => {
+                        const badgeStyle =
+                          RENEWAL_BADGE_STYLES[item.renewalBadge?.level || "slate"] ||
+                          RENEWAL_BADGE_STYLES.slate;
+                        return (
+                          <div
+                            key={`${item.account.id}_${item.row.id}_${idx}`}
+                            className={`p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 transition-colors space-y-2 ${q.cardBorder}`}
                           >
-                            {item.renewalBadge?.label || "Scadenza N/D"}
-                          </span>
-                        </div>
-
-                        {item.sponsorName && (
-                          <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
-                            ⭐ Pivot disponibile: {item.sponsorName}
-                          </div>
-                        )}
-                        {item.row.barrieraLeva && (
-                          <div className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
-                            {item.row.barrieraLeva}
-                          </div>
-                        )}
-
-                        <div className="flex items-center justify-between gap-2 pt-1">
-                          <div className="flex items-center gap-3 text-[11px]">
-                            <span>
-                              <span className="text-slate-400">ACV: </span>
-                              <span className="font-mono-num font-semibold text-sky-600 dark:text-sky-400">
-                                {formatCurrency(item.account.acvAttuale)}
+                            <div className="flex items-start justify-between gap-2">
+                              <div className="min-w-0">
+                                <div className="text-xs font-bold text-slate-900 dark:text-white truncate">
+                                  {item.account.accountName}
+                                </div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                                  {item.row.name} · {item.account.kamOwner}
+                                </div>
+                              </div>
+                              <span
+                                className={`shrink-0 px-2 py-0.5 rounded-full text-[10px] font-mono-num font-semibold ${badgeStyle}`}
+                              >
+                                {item.renewalBadge?.label || "Scadenza N/D"}
                               </span>
-                            </span>
-                            <span>
-                              <span className="text-slate-400">Pot: </span>
-                              <span className="font-mono-num font-semibold text-slate-700 dark:text-slate-300">
-                                {formatCurrency(item.account.potenzialeStimato)}
-                              </span>
-                            </span>
-                          </div>
+                            </div>
 
-                          <button
-                            type="button"
-                            onClick={() => onSelectAccount(item.account.id)}
-                            className={`min-h-[36px] sm:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors shrink-0 ${q.btnCls}`}
-                          >
-                            <span>Apri</span>
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
+                            {item.sponsorName && (
+                              <div className="text-[11px] text-emerald-700 dark:text-emerald-400 font-medium">
+                                ⭐ Pivot disponibile: {item.sponsorName}
+                              </div>
+                            )}
+                            {item.row.barrieraLeva && (
+                              <div className="text-[11px] text-slate-600 dark:text-slate-300 line-clamp-2">
+                                {item.row.barrieraLeva}
+                              </div>
+                            )}
+
+                            <div className="flex items-center justify-between gap-2 pt-1">
+                              <div className="flex items-center gap-3 text-[11px]">
+                                <span>
+                                  <span className="text-slate-400">ACV: </span>
+                                  <span className="font-mono-num font-semibold text-sky-600 dark:text-sky-400">
+                                    {formatCurrency(item.account.acvAttuale)}
+                                  </span>
+                                </span>
+                                <span>
+                                  <span className="text-slate-400">Pot: </span>
+                                  <span className="font-mono-num font-semibold text-slate-700 dark:text-slate-300">
+                                    {formatCurrency(item.account.potenzialeStimato)}
+                                  </span>
+                                </span>
+                              </div>
+
+                              <button
+                                type="button"
+                                onClick={() => onSelectAccount(item.account.id)}
+                                className={`min-h-[36px] sm:min-h-[32px] px-3 py-1 rounded-lg text-xs font-semibold inline-flex items-center gap-1 transition-colors shrink-0 ${q.btnCls}`}
+                              >
+                                <span>Apri</span>
+                                <ArrowRight className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                      {q.items.length > QUADRANT_DISPLAY_LIMIT && (
+                        <div className="py-2 text-center text-[11px] text-slate-500 dark:text-slate-400">
+                          Mostrati i primi {QUADRANT_DISPLAY_LIMIT} di{" "}
+                          {q.items.length.toLocaleString("it-IT")} — usa la ricerca globale per filtrare
                         </div>
-                      </div>
-                    );
-                  })
-                )}
+                      )}
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -263,7 +278,7 @@ export const OpportunityRadar: React.FC<OpportunityRadarProps> = ({
           </div>
         ) : (
           <div className="divide-y divide-slate-200 dark:divide-slate-800">
-            {todoItems.map((item: any) => (
+            {visibleTodoItems.map((item: any) => (
               <div
                 key={`${item.accountId}_${item.rowId}`}
                 className={`p-3.5 sm:px-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors ${
@@ -343,6 +358,12 @@ export const OpportunityRadar: React.FC<OpportunityRadarProps> = ({
                 </div>
               </div>
             ))}
+            {todoItems.length > TODO_DISPLAY_LIMIT && (
+              <div className="p-3 text-center text-[11px] text-slate-500 dark:text-slate-400 bg-slate-50/50 dark:bg-slate-950/30">
+                Mostrate le prime {TODO_DISPLAY_LIMIT} di {todoItems.length.toLocaleString("it-IT")}{" "}
+                azioni — usa i filtri o la ricerca globale per restringere
+              </div>
+            )}
           </div>
         )}
       </section>

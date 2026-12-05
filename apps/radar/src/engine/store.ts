@@ -15,6 +15,16 @@ import {
   fetchSnapshotsFromSupabase,
   fetchSalesiaInteractionsFromSupabase
 } from "./supabaseClient";
+import { BUSINESS_INFO_BY_ID } from "../data/realWatchlist";
+
+export function enrichAccountsWithBusinessInfo(accounts) {
+  if (!Array.isArray(accounts)) return [];
+  return accounts.map((acc) => {
+    if (!acc) return acc;
+    const bi = acc.businessInfo || BUSINESS_INFO_BY_ID[acc.id];
+    return bi ? { ...acc, businessInfo: bi } : acc;
+  });
+}
 
 export function cloneData(data) {
   return JSON.parse(JSON.stringify(data));
@@ -64,24 +74,31 @@ export function loadAccounts(fallbackAccounts) {
         const parsed = JSON.parse(raw);
         const check = validateImportedAccounts(parsed);
         if (check.valid) {
-          return check.accounts;
+          return enrichAccountsWithBusinessInfo(check.accounts);
         }
       }
     } catch (_err) {
-      // Corrupted storage falls back to demo dataset
+      // Corrupted storage falls back to demo/watchlist dataset
     }
   }
-  return cloneData(fallbackAccounts || []);
+  return enrichAccountsWithBusinessInfo(cloneData(fallbackAccounts || []));
 }
 
 export function saveAccounts(accounts) {
   if (typeof localStorage !== "undefined") {
-    localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(accounts));
+    try {
+      const stripped = Array.isArray(accounts)
+        ? accounts.map(({ businessInfo: _bi, ...rest }) => rest)
+        : accounts;
+      localStorage.setItem(STORAGE_KEYS.ACCOUNTS, JSON.stringify(stripped));
+    } catch (_err) {
+      // Ignore QuotaExceededError or storage errors
+    }
   }
 }
 
 export function resetAccounts(fallbackAccounts) {
-  const fresh = cloneData(fallbackAccounts || []);
+  const fresh = enrichAccountsWithBusinessInfo(cloneData(fallbackAccounts || []));
   saveAccounts(fresh);
   return fresh;
 }
@@ -304,10 +321,13 @@ export async function syncWithSupabaseMaster(fallbackAccounts) {
     accounts = cloneData(fallbackAccounts);
   } else {
     // Auto-repair accounts missing need_centers on Postgres
+    const fallbackById = new Map<string, any>(
+      (fallbackAccounts || []).map((f: any) => [f.id, f])
+    );
     let repaired = false;
     for (const acc of accounts) {
       if (!Array.isArray(acc.needCenters) || acc.needCenters.length === 0) {
-        const fallbackAcc = (fallbackAccounts || []).find((f) => f.id === acc.id);
+        const fallbackAcc = fallbackById.get(acc.id);
         if (fallbackAcc && Array.isArray(fallbackAcc.needCenters)) {
           await upsertNeedCentersToSupabase(acc.id, fallbackAcc.needCenters);
           acc.needCenters = cloneData(fallbackAcc.needCenters);
@@ -320,6 +340,7 @@ export async function syncWithSupabaseMaster(fallbackAccounts) {
     }
   }
 
+  accounts = enrichAccountsWithBusinessInfo(accounts);
   saveAccounts(accounts);
 
   const [snapRes, intRes] = await Promise.all([
@@ -331,7 +352,11 @@ export async function syncWithSupabaseMaster(fallbackAccounts) {
   if (snapRes.ok && Array.isArray(snapRes.data)) {
     snapshots = snapRes.data;
     if (typeof localStorage !== "undefined") {
-      localStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(snapshots));
+      try {
+        localStorage.setItem(STORAGE_KEYS.SNAPSHOTS, JSON.stringify(snapshots));
+      } catch (_err) {
+        // Ignore storage quota errors
+      }
     }
   }
 

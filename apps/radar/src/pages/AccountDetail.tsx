@@ -1,5 +1,18 @@
-import React from "react";
-import { FileText, Mail, Clock, CheckCircle2, MessageSquare } from "lucide-react";
+import React, { useMemo, useState } from "react";
+import {
+  FileText,
+  Mail,
+  Clock,
+  CheckCircle2,
+  MessageSquare,
+  Search,
+  X,
+  ShieldCheck,
+  TrendingUp,
+  BarChart3,
+  Building2,
+  Phone
+} from "lucide-react";
 import { Account, NeedCenterRow } from "../types/domain";
 import {
   PRESIDIO_ATTUALE,
@@ -37,6 +50,39 @@ const DIAG_BADGE_CLASSES: Record<string, string> = {
   slate: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
 };
 
+const MAX_VISIBLE_ACCOUNTS = 80;
+
+function formatCompactEuro(value?: number | null): string {
+  if (value === null || value === undefined || Number.isNaN(Number(value))) return "—";
+  const num = Number(value);
+  const abs = Math.abs(num);
+  if (abs >= 1_000_000_000) return `${(num / 1_000_000_000).toFixed(2)}B €`;
+  if (abs >= 1_000_000) return `${(num / 1_000_000).toFixed(2)}M €`;
+  if (abs >= 1_000) return `${(num / 1_000).toFixed(1)}K €`;
+  return `${Math.round(num).toLocaleString("it-IT")} €`;
+}
+
+function getCgsBadgeClass(score?: number | null, label?: string | null): string {
+  if (score !== null && score !== undefined && !Number.isNaN(Number(score))) {
+    const s = Number(score);
+    if (s >= 65) {
+      return "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60";
+    }
+    if (s >= 45) {
+      return "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60";
+    }
+    return "bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60";
+  }
+  const low = (label || "").toLowerCase();
+  if (low.includes("buon") || low.includes("ottim") || low.includes("elev")) {
+    return "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60";
+  }
+  if (low.includes("medi") || low.includes("discret") || low.includes("suff")) {
+    return "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60";
+  }
+  return "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700";
+}
+
 export const AccountDetail: React.FC<AccountDetailProps> = ({
   accounts,
   selectedAccountId,
@@ -45,11 +91,37 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
   interactions = [],
   onQuickSalesiaPrompt
 }) => {
+  const [localSearch, setLocalSearch] = useState("");
   const account = accounts.find((a) => a.id === selectedAccountId) || accounts[0];
+
+  const localFilteredAccounts = useMemo(() => {
+    const q = localSearch.trim().toLowerCase();
+    if (!q) return accounts;
+    return accounts.filter((a) => {
+      return (
+        a.accountName.toLowerCase().includes(q) ||
+        (a.piva && a.piva.toLowerCase().includes(q)) ||
+        (a.citta && a.citta.toLowerCase().includes(q)) ||
+        a.kamOwner.toLowerCase().includes(q) ||
+        (a.businessInfo?.gruppo && a.businessInfo.gruppo.toLowerCase().includes(q)) ||
+        (a.businessInfo?.provincia && a.businessInfo.provincia.toLowerCase().includes(q)) ||
+        (a.businessInfo?.atecoDesc && a.businessInfo.atecoDesc.toLowerCase().includes(q))
+      );
+    });
+  }, [accounts, localSearch]);
+
+  const visibleAccountList = useMemo(() => {
+    const slice = localFilteredAccounts.slice(0, MAX_VISIBLE_ACCOUNTS);
+    if (account && !slice.some((a) => a.id === account.id)) {
+      return [account, ...slice.slice(0, MAX_VISIBLE_ACCOUNTS - 1)];
+    }
+    return slice;
+  }, [localFilteredAccounts, account]);
+
   if (!account) {
     return (
       <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">
-        Nessun account disponibile. Crea un nuovo account dal menu.
+        Nessun account disponibile. Modifica la ricerca o crea un nuovo account dal menu.
       </div>
     );
   }
@@ -83,54 +155,94 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
     );
   };
 
+  const bi = account.businessInfo;
+  const trendVal =
+    bi?.trendFatturato !== null && bi?.trendFatturato !== undefined
+      ? Number(bi.trendFatturato)
+      : null;
+
   return (
     <div className="flex flex-col lg:flex-row gap-4 sm:gap-6 items-start">
       {/* Desktop Split-View Account List */}
       <aside className="hidden lg:flex lg:w-72 shrink-0 flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden no-print">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-          <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-            Account ({accounts.length})
-          </h3>
-        </div>
-        <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[calc(100vh-12rem)] overflow-y-auto">
-          {accounts.map((a) => {
-            const active = a.id === account.id;
-            const aSow =
-              a.potenzialeStimato > 0
-                ? ((a.acvAttuale / a.potenzialeStimato) * 100).toFixed(0)
-                : "0";
-            return (
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 space-y-2">
+          <div className="flex items-center justify-between">
+            <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Account ({localFilteredAccounts.length.toLocaleString("it-IT")})
+            </h3>
+            {localFilteredAccounts.length > MAX_VISIBLE_ACCOUNTS && (
+              <span className="text-[10px] text-slate-400 dark:text-slate-500">
+                Top {visibleAccountList.length}
+              </span>
+            )}
+          </div>
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={localSearch}
+              onChange={(e) => setLocalSearch(e.target.value)}
+              placeholder="Filtra lista..."
+              aria-label="Filtra lista account"
+              className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+            />
+            {localSearch && (
               <button
-                key={a.id}
                 type="button"
-                onClick={() => onSelectAccount(a.id)}
-                className={`w-full text-left px-4 py-3 transition-colors ${
-                  active
-                    ? "bg-sky-50 dark:bg-sky-950/50 border-l-2 border-sky-600"
-                    : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
-                }`}
+                onClick={() => setLocalSearch("")}
+                aria-label="Cancella filtro lista"
+                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
               >
-                <div className="flex items-center justify-between gap-2">
-                  <span
-                    className={`text-xs font-bold truncate ${
-                      active ? "text-sky-700 dark:text-sky-400" : "text-slate-900 dark:text-white"
-                    }`}
-                  >
-                    {a.accountName}
-                  </span>
-                  <span className="text-[10px] font-mono-num font-semibold text-slate-500 dark:text-slate-400 shrink-0">
-                    {aSow}%
-                  </span>
-                </div>
-                <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
-                  <span className="truncate">{a.kamOwner}</span>
-                  <span className="font-mono-num font-semibold text-slate-700 dark:text-slate-300">
-                    {formatCurrency(a.acvAttuale)}
-                  </span>
-                </div>
+                <X className="w-3.5 h-3.5" />
               </button>
-            );
-          })}
+            )}
+          </div>
+        </div>
+        <div className="divide-y divide-slate-200 dark:divide-slate-800 max-h-[calc(100vh-14rem)] overflow-y-auto">
+          {visibleAccountList.length === 0 ? (
+            <div className="p-4 text-center text-xs text-slate-400 dark:text-slate-500">
+              Nessun risultato.
+            </div>
+          ) : (
+            visibleAccountList.map((a) => {
+              const active = a.id === account.id;
+              const aSow =
+                a.potenzialeStimato > 0
+                  ? ((a.acvAttuale / a.potenzialeStimato) * 100).toFixed(0)
+                  : "0";
+              return (
+                <button
+                  key={a.id}
+                  type="button"
+                  onClick={() => onSelectAccount(a.id)}
+                  className={`w-full text-left px-4 py-3 transition-colors ${
+                    active
+                      ? "bg-sky-50 dark:bg-sky-950/50 border-l-2 border-sky-600"
+                      : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span
+                      className={`text-xs font-bold truncate ${
+                        active ? "text-sky-700 dark:text-sky-400" : "text-slate-900 dark:text-white"
+                      }`}
+                    >
+                      {a.accountName}
+                    </span>
+                    <span className="text-[10px] font-mono-num font-semibold text-slate-500 dark:text-slate-400 shrink-0">
+                      {aSow}%
+                    </span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400">
+                    <span className="truncate">{a.kamOwner}</span>
+                    <span className="font-mono-num font-semibold text-slate-700 dark:text-slate-300">
+                      {formatCurrency(a.acvAttuale)}
+                    </span>
+                  </div>
+                </button>
+              );
+            })
+          )}
         </div>
       </aside>
 
@@ -140,16 +252,45 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm space-y-4">
           {/* Mobile Selector (< lg) */}
           <div className="lg:hidden space-y-2.5">
+            <div className="relative">
+              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={localSearch}
+                onChange={(e) => setLocalSearch(e.target.value)}
+                placeholder="Cerca nella lista account..."
+                aria-label="Cerca nella lista account"
+                className="w-full min-h-[40px] pl-8 pr-8 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
+              />
+              {localSearch && (
+                <button
+                  type="button"
+                  onClick={() => setLocalSearch("")}
+                  aria-label="Cancella filtro lista"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+
             <div>
-              <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-                Seleziona Account
-              </label>
+              <div className="flex items-center justify-between mb-1">
+                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  Seleziona Account ({localFilteredAccounts.length.toLocaleString("it-IT")})
+                </label>
+                {localFilteredAccounts.length > MAX_VISIBLE_ACCOUNTS && (
+                  <span className="text-[10px] text-slate-400">
+                    Mostrati {visibleAccountList.length}
+                  </span>
+                )}
+              </div>
               <select
                 value={account.id}
                 onChange={(e) => onSelectAccount(e.target.value)}
                 className="w-full min-h-[44px] text-sm font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white px-3"
               >
-                {accounts.map((a) => (
+                {visibleAccountList.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.accountName} ({a.kamOwner})
                   </option>
@@ -158,7 +299,7 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
             </div>
 
             <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
-              {accounts.map((a) => {
+              {visibleAccountList.map((a) => {
                 const active = a.id === account.id;
                 return (
                   <button
@@ -257,6 +398,235 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
             </div>
           </div>
         </div>
+
+        {/* Business Information Panel */}
+        {bi && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-sm space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
+              <div className="flex items-center gap-2">
+                <Building2 className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Business Information
+                </h3>
+              </div>
+              {account.piva && (
+                <span className="text-[11px] font-mono-num font-semibold px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                  P.IVA {account.piva}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs">
+              {/* 1. Affidabilità (CGS) */}
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                  Affidabilità (CGS)
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`px-2.5 py-1 rounded-full text-xs font-semibold ${getCgsBadgeClass(
+                      bi.cgsScore,
+                      bi.cgsLabel
+                    )}`}
+                  >
+                    {bi.cgsLabel || "N/D"}
+                    {bi.cgsScore !== null && bi.cgsScore !== undefined
+                      ? ` (${Math.round(Number(bi.cgsScore))}/100)`
+                      : ""}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                  <span className="text-slate-500 dark:text-slate-400">Eventi Negativi</span>
+                  <span
+                    className={`font-semibold ${
+                      !bi.eventiNegativi || bi.eventiNegativi.toLowerCase() === "assenti"
+                        ? "text-emerald-600 dark:text-emerald-400"
+                        : "text-rose-600 dark:text-rose-400"
+                    }`}
+                  >
+                    {bi.eventiNegativi || "—"}
+                  </span>
+                </div>
+              </div>
+
+              {/* 2. Economico-Finanziari */}
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <TrendingUp className="w-3.5 h-3.5 text-sky-600 dark:text-sky-400" />
+                    Economico-Finanziari
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono-num font-bold text-slate-900 dark:text-white">
+                      {account.fatturatoAzienda}
+                    </span>
+                    {trendVal !== null && !Number.isNaN(trendVal) && (
+                      <span
+                        className={`font-mono-num font-bold px-1.5 py-0.5 rounded text-[11px] ${
+                          trendVal >= 0
+                            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300"
+                            : "bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300"
+                        }`}
+                      >
+                        {trendVal >= 0 ? `+${trendVal.toFixed(1)}%` : `${trendVal.toFixed(1)}%`}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                  <div>
+                    <div className="text-[10px] uppercase text-slate-400">EBITDA</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {formatCompactEuro(bi.ebitda)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase text-slate-400">PFN</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {formatCompactEuro(bi.pfn)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase text-slate-400">DSCR</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {bi.dscr !== null && bi.dscr !== undefined ? Number(bi.dscr).toFixed(2) : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase text-slate-400">PFN / EBITDA</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {bi.pfnEbitda !== null && bi.pfnEbitda !== undefined
+                        ? Number(bi.pfnEbitda).toFixed(2)
+                        : "—"}
+                    </div>
+                  </div>
+                  <div className="col-span-2 sm:col-span-2">
+                    <div className="text-[10px] uppercase text-slate-400">Patrimonio Netto</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {formatCompactEuro(bi.patrimonioNetto)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 3. Dimensione & Score */}
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <BarChart3 className="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400" />
+                  Dimensione &amp; Score
+                </div>
+                <div className="grid grid-cols-3 gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                  <div>
+                    <div className="text-[10px] uppercase text-slate-400">Dipendenti</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {account.dipendenti !== undefined && account.dipendenti !== null
+                        ? account.dipendenti.toLocaleString("it-IT")
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase text-slate-400">Innovation</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {bi.innovationScore !== null && bi.innovationScore !== undefined
+                        ? `${bi.innovationScore}/100`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase text-slate-400">ESG Score</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {bi.esgpScore !== null && bi.esgpScore !== undefined
+                        ? Number(bi.esgpScore).toFixed(1)
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase text-slate-400">Mercati Esteri</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {bi.mercatiEsteri !== null && bi.mercatiEsteri !== undefined
+                        ? `${bi.mercatiEsteri}%`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase text-slate-400">Web Centrality</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {bi.webCentrality !== null && bi.webCentrality !== undefined
+                        ? `${bi.webCentrality}/100`
+                        : "—"}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] uppercase text-slate-400">Certificazioni</div>
+                    <div className="font-mono-num font-semibold text-slate-800 dark:text-slate-200">
+                      {bi.numCertificazioni !== null && bi.numCertificazioni !== undefined
+                        ? bi.numCertificazioni
+                        : "—"}
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              {/* 4. Anagrafica & Contatti */}
+              <div className="p-3.5 rounded-xl bg-slate-50/80 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  <Building2 className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                  Anagrafica &amp; Contatti
+                </div>
+                <div className="space-y-1.5 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400 shrink-0">ATECO</span>
+                    <span className="text-right font-medium text-slate-800 dark:text-slate-200">
+                      {bi.atecoCode ? `${bi.atecoCode} — ` : ""}
+                      {bi.atecoDesc || "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Gruppo</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                      {bi.gruppo || "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Titolare Effettivo</span>
+                    <span className="font-medium text-slate-800 dark:text-slate-200 truncate">
+                      {bi.titolareEffettivo || "—"}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-slate-500 dark:text-slate-400">Anno Costituzione</span>
+                    <span className="font-mono-num font-medium text-slate-800 dark:text-slate-200">
+                      {bi.annoCostituzione || "—"}
+                    </span>
+                  </div>
+                  {(bi.email || bi.telefono) && (
+                    <div className="flex flex-wrap items-center gap-2 pt-1.5">
+                      {bi.email && (
+                        <a
+                          href={`mailto:${bi.email}`}
+                          className="min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sky-600 dark:text-sky-400 hover:bg-sky-50 dark:hover:bg-sky-950/50 font-medium transition-colors"
+                        >
+                          <Mail className="w-3.5 h-3.5 shrink-0" />
+                          <span className="truncate max-w-[180px]">{bi.email}</span>
+                        </a>
+                      )}
+                      {bi.telefono && (
+                        <a
+                          href={`tel:${bi.telefono.replace(/\s+/g, "")}`}
+                          className="min-h-[34px] inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 font-mono-num font-medium transition-colors"
+                        >
+                          <Phone className="w-3.5 h-3.5 shrink-0" />
+                          <span>{bi.telefono}</span>
+                        </a>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* AI Strategic Advisor */}
         <div className="advisor-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-sm">

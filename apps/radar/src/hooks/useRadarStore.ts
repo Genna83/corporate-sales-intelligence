@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from "react";
-import { DEMO_ACCOUNTS } from "../data/demoAccounts";
+import { REAL_WATCHLIST_ACCOUNTS } from "../data/realWatchlist";
 import {
   KAM_OWNERS,
   CLUSTER_ATECO,
@@ -8,6 +8,7 @@ import {
 } from "../engine/constants";
 import {
   cloneData,
+  enrichAccountsWithBusinessInfo,
   loadAccounts,
   saveAccounts,
   loadSnapshots,
@@ -28,16 +29,18 @@ import { computeDashboardKPIs } from "../engine/kpi";
 import { NeedCenterRow } from "../types/domain";
 
 export function useRadarStore() {
-  const [accounts, setAccounts] = useState<any[]>(() => loadAccounts(DEMO_ACCOUNTS));
+  const [accounts, setAccounts] = useState<any[]>(() =>
+    loadAccounts(REAL_WATCHLIST_ACCOUNTS)
+  );
   const [snapshots, setSnapshots] = useState<any[]>(() => loadSnapshots());
   const [interactions, setInteractions] = useState<any[]>([]);
 
   useEffect(() => {
     let mounted = true;
-    syncWithSupabaseMaster(DEMO_ACCOUNTS)
+    syncWithSupabaseMaster(REAL_WATCHLIST_ACCOUNTS)
       .then((res: any) => {
         if (mounted && res?.accounts?.length) {
-          setAccounts(res.accounts);
+          setAccounts(enrichAccountsWithBusinessInfo(res.accounts));
         }
         if (mounted && res?.snapshots?.length) {
           setSnapshots(res.snapshots);

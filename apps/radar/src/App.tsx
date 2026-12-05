@@ -31,6 +31,7 @@ export const App: React.FC = () => {
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<TabId>("executive");
   const [kamFilter, setKamFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState<string>("");
   const [selectedAccountId, setSelectedAccountId] = useState<string>(
     accounts[0]?.id || "acc_1"
   );
@@ -53,9 +54,21 @@ export const App: React.FC = () => {
   }, [accounts]);
 
   const filteredAccounts = useMemo(() => {
-    if (kamFilter === "ALL") return accounts;
-    return accounts.filter((a) => a.kamOwner === kamFilter);
-  }, [accounts, kamFilter]);
+    const q = searchQuery.trim().toLowerCase();
+    return accounts.filter((a) => {
+      if (kamFilter !== "ALL" && a.kamOwner !== kamFilter) return false;
+      if (!q) return true;
+      return (
+        a.accountName.toLowerCase().includes(q) ||
+        (a.piva && a.piva.toLowerCase().includes(q)) ||
+        (a.citta && a.citta.toLowerCase().includes(q)) ||
+        (a.clusterAteco && a.clusterAteco.toLowerCase().includes(q)) ||
+        (a.businessInfo?.atecoDesc && a.businessInfo.atecoDesc.toLowerCase().includes(q)) ||
+        (a.businessInfo?.gruppo && a.businessInfo.gruppo.toLowerCase().includes(q)) ||
+        (a.businessInfo?.provincia && a.businessInfo.provincia.toLowerCase().includes(q))
+      );
+    });
+  }, [accounts, kamFilter, searchQuery]);
 
   const radarOpenCount = useMemo(
     () => computeSidebarCounts(accounts, filteredAccounts).tab4OpenTodoCount,
@@ -150,6 +163,8 @@ export const App: React.FC = () => {
           kamFilter={kamFilter}
           onKamFilterChange={setKamFilter}
           kamOptions={kamOptions}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
         />
 

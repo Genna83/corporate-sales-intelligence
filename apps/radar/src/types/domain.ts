@@ -64,6 +64,37 @@ export interface NeedCenterRow {
   actionOwner?: string;
 }
 
+export interface BusinessInfo {
+  cgsLabel?: string | null;
+  cgsScore?: number | null;
+  atecoCode?: string | null;
+  atecoDesc?: string | null;
+  sedeLegale?: string | null;
+  provincia?: string | null;
+  trendFatturato?: number | null;
+  ebitda?: number | null;
+  pfn?: number | null;
+  dscr?: number | null;
+  pfnEbitda?: number | null;
+  patrimonioNetto?: number | null;
+  capitaleSociale?: number | null;
+  ccn?: number | null;
+  ebitOneri?: number | null;
+  innovationScore?: number | null;
+  esgpScore?: number | null;
+  mercatiEsteri?: number | null;
+  numCertificazioni?: number | null;
+  webCentrality?: number | null;
+  eventiNegativi?: string | null;
+  naturaGiuridica?: string | null;
+  statoAttivita?: string | null;
+  annoCostituzione?: string | null;
+  gruppo?: string | null;
+  titolareEffettivo?: string | null;
+  email?: string | null;
+  telefono?: string | null;
+}
+
 export interface Account {
   id: string;
   accountName: string;
@@ -79,6 +110,7 @@ export interface Account {
   citta?: string;
   dipendenti?: number;
   noteStrategiche?: string;
+  businessInfo?: BusinessInfo | null;
   needCenters: NeedCenterRow[];
 }
 
