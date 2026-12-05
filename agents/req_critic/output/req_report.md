@@ -10,7 +10,7 @@
 
 | Requisito | Esito | Evidenze |
 | --- | --- | --- |
-| **Zero impostazioni tecniche/LLM esposte in UI** (nessun selettore provider, nessuna API key, nessun pannello `⚙️ Motore LLM Basico`, nessun `cerved_salesia_llm_config` / `#salesia-llm-settings`) | **PASS** | Ricerca su `apps/radar/src/**/*` e `apps/radar/dist/index.html`: 0 occorrenze di `cerved_salesia_llm_config`, `#salesia-llm-settings`, `Motore LLM`, `apiKey`, `openrouter`, `anthropic`, `openai`. Header Drawer Salesia pulito (`Salesia AI` + badge `Gemini Flash-Lite`). |
+| **Zero impostazioni tecniche/LLM esposte in UI** (nessun selettore provider, nessuna API key, nessun pannello `⚙️ Motore LLM Basico`, nessun `salesia_llm_config` / `#salesia-llm-settings`) | **PASS** | Ricerca su `apps/radar/src/**/*` e `apps/radar/dist/index.html`: 0 occorrenze di `salesia_llm_config`, `#salesia-llm-settings`, `Motore LLM`, `apiKey`, `openrouter`, `anthropic`, `openai`. Header Drawer Salesia pulito (`Salesia AI` + badge `Gemini Flash-Lite`). |
 | **Motore Gemini leggero (`gemini-2.5-flash-lite`) configurato lato sistema (`salesia-llm`) con fallback silenzioso** | **PASS** | `apps/radar/src/engine/salesia.js` (`L530-L590`) punta a `${SUPABASE_CONFIG.url}/functions/v1/salesia-llm` con fallback silenzioso su `runLocalSalesia(...)`. `supabase/functions/salesia-llm/index.ts` (`L9`, `L17`) usa `GEMINI_MODEL = "gemini-2.5-flash-lite"` e `GEMINI_API_KEY` lato server. |
 
 ---

@@ -1,74 +1,65 @@
-# Salesia AI Assistant Contract — SSOT (`v1.3.0`)
+# Salesia AI Assistant Contract — SSOT (`v2.0.0`)
 
-**App Target:** Corporate Account Intelligence & Whitespace Radar (`v2.9`)  
-**Tabella Supabase:** `salesia_interactions` + aggiornamento `need_centers`
-
----
-
-## 1. Ruolo e Modalità Operative
-
-**Salesia** è l'assistente AI integrato nel drawer laterale della piattaforma. Opera in due modalità distinte determinate automaticamente dall'input dell'utente (`classifySalesiaIntent(inputText)`):
-
-1. **`verbatim` (Resoconto / Nota sul Campo):**
-   - **Trigger:** il testo descrive un'interazione con un cliente, un meeting, una telefonata, un aggiornamento su un referente, un competitor, un pain o una prossima azione (es. presenza di nome cliente/account o parole chiave operative come *"ho parlato con"*, *"meeting"*, *"call"*, *"riferisce"*, *"usa Cribis/D&B"*, *"bloccato"*, *"sponsor"*, *"prossima azione"*, *"scadenza"*, *"CSRD"*, *"AML"*, *"NPL"*, *"ESG"*, ecc.).
-   - **Comportamento:** estrae i campi strutturati per aggiornare la matrice `NeedCenter` dell'account identificato, mostra un riepilogo strutturato con `confidence` e consente applicazione immediata o conferma 1-click, registrando l'interazione in `salesia_interactions` e aggiornando `need_centers` su Supabase Master (e mirror locale).
-
-2. **`chat` (Chat Strategica / Q&A Portafoglio):**
-   - **Trigger:** domande esplorative, richieste di sintesi portafoglio, consigli tattici, confronti tra account/KAM o script di vendita (es. *"quali account sono a rischio churn?"*, *"dammi il pitch per Manifattura Export"*, *"chi ha uno sponsor?"*).
-   - **Comportamento:** risponde leggendo lo stato corrente del portafoglio filtrato/completo, KPI, `computeRowDiagnosis` e `battlecards`, senza modificare i `need_centers`. L'interazione è comunque registrabile in `salesia_interactions` con `intent: "chat"`.
+**App Target:** Corporate Account Intelligence & Whitespace Radar (`v3.0`)  
+**Edge Function:** `supabase/functions/salesia-llm/index.ts` (`gemini-3.5-flash-lite`)  
+**Tabelle Supabase:** `salesia_interactions` + `need_centers` + `accounts`
 
 ---
 
-## 2. Schema di Estrazione Verbatim (`extractSalesiaUpdate`)
+## 1. Architettura AI Server-Side & Zero Configurazione UI
 
-Quando `intent === "verbatim"`, il parser/estrattore restituisce un oggetto strutturato conforme agli enum di `shared_state/schemas/account_schema.json`:
+- **Modello Unico Server-Side:** Salesia utilizza **`gemini-3.5-flash-lite`** invocato esclusivamente tramite la **Supabase Edge Function `salesia-llm`** (deploy automatico via `.github/workflows/deploy-supabase.yml`, secret `GEMINI_API_KEY` lato Supabase).
+- **Rimozione Totale Impostazioni LLM dalla UI:** nessuna API key, selettore di provider/modello, endpoint o pannello tecnico (`radar_salesia_llm_config`) è presente o esposto nell'interfaccia utente. Il KAM interagisce direttamente con Salesia senza configurazioni.
+- **Fallback Deterministico Silenzioso:** se la Edge Function non è raggiungibile, restituisce errore (es. `503 missing_gemini_api_key`) o timeout, il client (`apps/radar/src/engine/salesia.ts`) esegue automaticamente e silenziosamente il fallback sul motore deterministico locale (`classifySalesiaIntent`, `extractSalesiaUpdate`, `generateSalesiaChatReply`).
+
+---
+
+## 2. Subsetting Intelligente (`<= 20` Account) & `similarityContext`
+
+Per rispettare i limiti di payload/latenza e massimizzare la qualità del contesto su un portafoglio reale di **1.428+ account**, `callSalesiaEdgeFunction` in `salesia.ts` costruisce un **subset intelligente di massimo 20 account** (`<= 20`):
+1. **Account Selezionato (`selectedAccountId`):** sempre incluso con priorità massima se presente.
+2. **Account Menzionati nel Messaggio:** match testuale su `accountName` / token distintivi rispetto all'input del KAM.
+3. **Top Account Prioritari per Rilevanza:** ordinamento per priorità operativa (rinnovi `< 90g` / `< 180g`, ACV elevato, `isTop25`, trigger attivi) fino al tetto massimo di **20 account**.
+4. **Iniezione `similarityContext`:** per l'account selezionato (`selectedAccountId`), il client calcola live `findSimilarAccounts(selectedAcc, allAccounts, 3)` e invia nel payload `similarityContext: { accountId, accountName, archetype, topMatches }` (con `targetAccountName`, `similarityPct`, `isSuccessModel`, `drivers`, `topDrivers`, `winningPlaybook`).
+5. **Istruzione System Prompt (`salesia-llm`):** quando `similarityContext` è presente, Salesia spiega sempre al KAM **l'archetipo strategico dell'account** e **il perché della similarità con gli account gemelli**, suggerendo leve concrete tratte dai `winningPlaybook` dei gemelli L1/L2 di successo.
+
+---
+
+## 3. Modalità Operative & Voice Verbatim (`it-IT`)
+
+**Salesia** opera in due modalità determinate dall'intento del messaggio:
+
+1. **`verbatim` (Resoconto / Nota sul Campo & Voice Verbatim):**
+   - **Input Testuale o Vocale:** il KAM può digitare o dettare note sul campo tramite **Voice Verbatim (`it-IT`)** integrato in `SalesiaCopilot.tsx` (Web Speech API `SpeechRecognition` / `webkitSpeechRecognition`, `lang = "it-IT"`).
+   - **Estrazione Strutturata & Rilevamento Nuovo Account:** estrae i campi `NeedCenter` conformi a `account_schema.json` (o segnala `is_new_account: true` + `proposed_account_name` se l'azienda citata non esiste in portafoglio).
+   - **Card Verbatim Editabile:** la UI mostra una card di riepilogo con `confidence` in cui il KAM può rifinire/modificare ogni campo estratto prima di confermare con 1 click `"Applica su Matrice & Supabase"`.
+
+2. **`chat` (Chat Strategica / Q&A / Pre-Call Brief & Email Executive):**
+   - Risponde a domande di portafoglio, richieste di coaching, generazione di **Pre-Call Brief** o **Email Executive** (attivabili anche con bottoni 1-click da `AccountDetail`), formattando l'output con **formatter Markdown** dedicato.
+
+---
+
+## 4. Schema di Estrazione Verbatim (`extractSalesiaUpdate`)
 
 | Campo | Tipo / Enum | Regole di Estrazione & Fallback |
 | :--- | :--- | :--- |
-| `account_id` | `string \| null` | Match case-insensitive su `accountName` (o token principali della ragione sociale) nel portafoglio; fallback su `selectedAccountId` se attivo in Tab 2. |
-| `need_center_id` | `string \| null` | Match su uno dei 6 Centri di Bisogno (`1. Credit & Risk` .. `6. Finanza Agevolata`) tramite keyword di dominio (es. `credit/fidi/rischio` → 1, `sales/marketing/lead` → 2, `compliance/aml/kyc` → 3, `esg/csrd/filiera/sostenibilità` → 4, `debt/npl/recupero/crediti` → 5, `finanza agevolata/pnrr/bandi` → 6). |
-| `ancoraggio` | `Ancoraggio \| null` | Enum esatto da `account_schema.json` (es. `C-Level`/`CFO`/`CEO`/`DG` → `"L1 Attivo (C-Level)"`; `Decision Maker`/`Direttore` → `"L2 Attivo (Decision Maker)"`; `bloccato`/`gatekeeper` → `"Solo L3 - Bloccati dal contatto"`; `rifiuto`/`no secco` → `"Vuoto - Rifiuto Diretto"`). `null` se non rilevato. |
-| `qualitaPivot` | `QualitaPivot \| null` | Enum esatto (es. `sponsor`/`pivot`/`alleato` → `"⭐ Sponsor / Pivot"`; `ricettivo`/`neutrale` → `"Neutrale / Ricettivo"`; `freddo`/`transazionale` → `"Transazionale / Freddo"`; `ostile` → `"Ostile / Sponsor Competitor"`). `null` se non rilevato. |
-| `statoNeed` | `StatoNeed \| null` | Enum esatto (es. `urgenza`/`progetto aperto` → `"1. Progetto Aperto / Urgenza"`; `latente` → `"2. Pain Latente"`; `assente` → `"3. Need Assente"`). `null` se non rilevato. |
-| `painSpecifico` | `string \| null` | Sintesi del pain emerso dal verbatim (o `null` se assente). |
-| `presidioAttuale` | `PresidioAttuale \| null` | Enum esatto (es. `Cribis`/`D&B`/`competitor` → `"Competitor"`; `Excel`/`in-house`/`interno` → `"In-House / Excel"`; `Proprietario avanzato` → `"Proprietario - Avanzato"`; `Proprietario base` → `"Proprietario - Base/Parziale"`). `null` se non rilevato. |
-| `barrieraLeva` | `string \| null` | Nome referente, competitor o leva/blocco estratto dal testo (es. `"Cribis"`, `"CFO Mario Bianchi"`). |
-| `tipoMossa` | `TipoMossa \| null` | Enum esatto (`DIFESA`, `UPSELLING`, `CROSS-SELLING`, `DISPLACEMENT`, `In Pausa`). `null` se non rilevato. |
-| `prossimaAzione` | `string \| null` | Azione operativa estratta (es. `"Inviare proposta upgrade API"`). `null` se assente. |
-| `dataScadenzaAzione` | `string \| null` | Data in formato `YYYY-MM-DD` se presente nel testo (o relativa tipo *"tra 7 giorni"* / *"entro fine mese"*). `null` se non specificata. |
-| `confidence` | `number` (`0.0–1.0`) | Punteggio deterministico basato su: `account_id` trovato (`+0.35`), `need_center_id` trovato (`+0.30`), almeno 1 campo operativo estratto (`+0.25`), almeno 2+ campi operativi (`+0.10`), clamped `[0, 1]`. |
+| `account_id` | `string \| null` | Match case-insensitive su `accountName` (o token distintivi); se l'azienda citata non è in portafoglio imposta `account_id: null`, `is_new_account: true`, `proposed_account_name`. Fallback su `selectedAccountId` solo se nessuna azienda è nominata. |
+| `need_center_id` | `string \| null` | Match su uno dei 6 Centri di Bisogno (`1. Credit & Risk` .. `6. Finanza Agevolata`). |
+| `ancoraggio` | `Ancoraggio \| null` | Enum esatto da `account_schema.json`. `null` se non rilevato. |
+| `qualitaPivot` | `QualitaPivot \| null` | Enum esatto da `account_schema.json`. `null` se non rilevato. |
+| `statoNeed` | `StatoNeed \| null` | Enum esatto da `account_schema.json`. `null` se non rilevato. |
+| `painSpecifico` | `string \| null` | Sintesi del pain emerso dal verbatim (o `null`). |
+| `presidioAttuale` | `PresidioAttuale \| null` | Enum esatto (`Proprietario - Avanzato`, `Proprietario - Base/Parziale`, `Competitor`, `In-House / Excel`, `Scoperto`, `Ignoto`). |
+| `barrieraLeva` | `string \| null` | Nome referente, competitor o leva/blocco estratto dal testo. |
+| `tipoMossa` | `TipoMossa \| null` | Enum esatto (`DIFESA`, `UPSELLING`, `CROSS-SELLING`, `DISPLACEMENT`, `In Pausa`). |
+| `prossimaAzione` | `string \| null` | Azione operativa estratta. |
+| `dataScadenzaAzione` | `string \| null` | Data `YYYY-MM-DD` (o `null` se non specificata). |
+| `confidence` | `number` (`0.0–1.0`) | Punteggio di confidenza dell'estrazione. |
 
 ---
 
-## 3. Allineamento Colonne Postgres & Persistenza Supabase
+## 5. Persistenza `salesia_interactions` & `Account Timeline`
 
-1. **Headers & Auth:** chiamate PostgREST con header `apikey: <publishable_key>` e `Authorization: Bearer <anon_jwt_or_publishable_key>`.
-2. **Allineamento esatto colonne Postgres:**
-   - `need_centers`: include `position` (intero `1..6` corrispondente all'ordine canonico dei 6 Centri di Bisogno); `data_scadenza_azione` deve essere inviato come `null` (mai stringa vuota `""`) quando non valorizzato.
-   - `kpi_snapshots`: usa `snapshot_date` (`YYYY-MM-DD`) oltre ai campi numerici KPI.
-   - `salesia_interactions`: usa le colonne esatte `verbatim_text`, `detected_is_verbatim` (`boolean`), `encoded_patch` (`jsonb`), `assistant_reply` (`text`), `account_id`, `need_center_id`, `confidence`, `applied`.
-3. **Merge non distruttivo:** solo i campi estratti **non null** e validati rispetto a `account_schema.json` vengono applicati alla riga `NeedCenter` target (`account_id` + `need_center_id`). I campi `null` preservano il valore esistente.
-4. **Aggiornamento `need_centers` su Supabase Master:** quando un aggiornamento `verbatim` viene applicato, il client aggiorna la riga corrispondente in `need_centers` su Supabase Master (patch sui campi modificati, con `data_scadenza_azione: null` se vuoto) e aggiorna sincronicamente il mirror locale (`radar_intelligence_accounts_v2`), ricalcolando diagnosi (`computeRowDiagnosis`), AI Strategic Advisor, KPI, badge e grafici.
-5. **Resilienza Offline:** se la chiamata a Supabase fallisce per assenza di rete, l'aggiornamento viene comunque applicato al mirror locale (`localStorage`) con stato badge `Offline Mirror`.
-
----
-
-## 4. Motore LLM Basico (`radar_salesia_llm_config`)
-
-Salesia supporta opzionalmente un **Motore LLM Basico** configurabile lato client e salvato in `localStorage` sotto la chiave `radar_salesia_llm_config`:
-
-- **Schema Configurazione:**
-  ```json
-  {
-    "provider": "local",
-    "apiKey": "",
-    "model": "",
-    "endpoint": ""
-  }
-  ```
-  - `provider` ammessi: `"gemini"` | `"openai"` | `"groq"` | `"custom"` | `"local"` (default `"local"`).
-  - `apiKey`: chiave opzionale lato client (mai hardcoded nei sorgenti).
-  - `model` / `endpoint`: opzionali (con default di provider per `gemini`, `openai`, `groq`, e URL custom per `"custom"`).
-- **Prompt JSON Strutturato & Fallback Automatico:**
-  1. Se `provider !== "local"` e `apiKey` è valorizzata, Salesia invia un prompt di sistema con il contesto portafoglio (lista account/id e i 6 Centri di Bisogno + enum esatti di `account_schema.json`) chiedendo una risposta JSON rigorosa (`{ detected_is_verbatim, account_id, need_center_id, ancoraggio, qualitaPivot, statoNeed, painSpecifico, presidioAttuale, barrieraLeva, tipoMossa, prossimaAzione, dataScadenzaAzione, confidence, assistant_reply }`).
-  2. **Fallback Deterministico Obbligatorio:** se `provider === "local"`, se `apiKey` è assente, se la richiesta HTTP fallisce/timeout, oppure se il JSON restituito dall'LLM non è valido o non rispetta lo schema, Salesia esegue **automaticamente** il fallback trasparente sul motore deterministico locale (`classifySalesiaIntent`, `extractSalesiaUpdate`, `generateSalesiaChatReply`).
+1. **Log Automatico su `salesia_interactions`:** ogni interazione Salesia (`verbatim` o `chat`, inclusa l'applicazione della patch su `need_centers`) viene registrata automaticamente su Supabase nella tabella `salesia_interactions` (`verbatim_text`, `detected_is_verbatim`, `encoded_patch`, `assistant_reply`, `account_id`, `need_center_id`, `confidence`, `applied`, `created_at`).
+2. **Visualizzazione in `AccountDetail` (`Account Timeline`):** le interazioni associate all'`account_id` corrente vengono sincronizzate e renderizzate nella sezione **`Timeline & Note dal Campo`** di `AccountDetail.tsx`, offrendo al KAM lo storico cronologico completo delle note dal campo e dei brief generati per il cliente.
+3. **Merge Non Distruttivo & Resilienza Offline:** solo i campi non-null vengono applicati al `NeedCenter` target (`data_scadenza_azione: null` se vuoto); in caso di assenza di rete, lo stato resta salvato nel mirror `localStorage` (`< 5MB` senza `businessInfo`).

@@ -1,27 +1,28 @@
-# Specifiche Funzionali: Cerved Account Intelligence & Whitespace Radar
+# Specifiche Funzionali: Corporate Account Intelligence & Whitespace Radar
 
-**Versione applicazione:** 2.6 (`Segmento Corporate — Radar`)  
-**Tipologia:** Single-File Standalone Web Application (client-side)  
+**Versione applicazione:** 3.0 (`Corporate Account Intelligence & Whitespace Radar`)  
+**Tipologia:** Web Application React/TypeScript (Vite 5 + Tailwind CSS + Supabase)  
 **Target:** Gestione portafoglio Corporate B2B (Sales Manager e Key Account Manager)
 
 ---
 
 ## 1. Panoramica Generale e Architettura
 
-L'applicazione è distribuita come **singolo file HTML autosufficiente (`index.html`)** eseguibile interamente nel browser senza necessità di backend o installazioni lato server.
+L'applicazione è distribuita come **Web Application Vite 5 + React 18 + TypeScript + Tailwind CSS compilato** (`apps/radar/dist/`), con deploy automatico su **GitHub Pages** e **Google Cloud Run** e persistenza cloud su **Supabase Master** (`1.428` account reali e `8.568` Need Center).
 
 ### 1.1 Stack Tecnologico
-- **Markup & Struttura:** HTML5 semantico.
-- **Styling & Tema:** Tailwind CSS via CDN con configurazione personalizzata (`cerved-*` palette), supporto nativo Dark/Light Mode con **modalità scura predefinita** (`class="dark"`) per ridurre l'affaticamento visivo durante le presentazioni in sala riunioni, e foglio di stile dedicato alla stampa (`@media print`).
-- **Data Visualization:** Chart.js 4.4.1 via CDN per i 4 grafici interattivi della dashboard.
-- **Iconografia:** Lucide Icons via CDN.
+- **Build & UI:** Vite 5 + React 18 + TypeScript.
+- **Styling & Tema:** Tailwind CSS compilato con configurazione personalizzata (`radar-*` palette), supporto nativo Dark/Light Mode con **modalità scura predefinita** (`class="dark"`) per ridurre l'affaticamento visivo durante le presentazioni in sala riunioni, layout Smartphone-First (`390x844`) e foglio di stile dedicato alla stampa (`@media print`).
+- **Data Visualization:** componenti grafici interattivi responsive (`PresidioChart`, `BubbleMatrix`).
+- **Iconografia:** Lucide Icons (`lucide-react`).
 - **Tipografia:** Google Fonts (`Inter` per UI, `JetBrains Mono` per valori monetari, P.IVA, percentuali e date).
-- **Logica Applicativa:** Vanilla JavaScript (ES6+).
+- **AI Copilot:** Edge Function `salesia-llm` su Supabase (`gemini-3.5-flash-lite`) con fallback deterministico locale.
 
 ### 1.2 Persistenza Dati
-- **Storage locale:** tutte le modifiche effettuate dall'utente (aggiornamento matrice, completamento attività, creazione nuovi account) sono salvate automaticamente in `localStorage` sotto la chiave `cerved_intelligence_accounts_v2`.
-- **Preferenza tema:** salvata in `localStorage` sotto la chiave `cerved_theme` (`dark` | `light`).
-- **Bootstrap iniziale:** al primo avvio (o in caso di storage assente/corrotto) il sistema carica un dataset dimostrativo precompilato di **8 account B2B italiani** completi.
+- **Master DB (`Supabase`):** tabelle `accounts`, `need_centers`, `kpi_snapshots`, `salesia_interactions` con paginazione automatica `limit=1000`.
+- **Storage locale (`localStorage`):** mirror locale sotto la chiave `radar_intelligence_accounts_v2` (con strip di `businessInfo` per restare `< 5MB`) e `radar_intelligence_snapshots_v1`.
+- **Preferenza tema:** salvata in `localStorage` sotto la chiave `radar_theme` (`dark` | `light`).
+- **Bootstrap iniziale:** al primo avvio sincronizza da Supabase Master (con fallback su dataset demo/seed locale).
 
 ---
 
@@ -35,21 +36,22 @@ Ogni account memorizzato contiene i seguenti attributi anagrafici, contrattuali 
 | `id` | `string` | Identificativo univoco dell'account (es. `acc_1`, oppure `acc_<timestamp>` per i nuovi account). |
 | `accountName` | `string` | Ragione sociale del cliente. |
 | `piva` | `string` | Partita IVA (es. `IT01928374651`). |
-| `kamOwner` | `string` | KAM titolare (`Marco Rossi`, `Laura Bianchi`, `Giuseppe Verdi`). |
+| `kamOwner` | `string` | KAM titolare assegnato. |
 | `clusterAteco` | `string` | Cluster settoriale di appartenenza (6 cluster predefiniti). |
-| `panierType` | `string` | Classificazione nel metodo 10+10+5: `Top 10 Revenue`, `Scadenza < 6 Mesi`, `Sleeping Giant`. |
+| `panierType` | `string` | Classificazione nel metodo 10+10+5: `Top 10 Revenue`, `Scadenza < 6 Mesi`, `Sleeping Giant`, `Altro`. |
 | `fatturatoAzienda` | `string` | Fatturato aziendale formattato (es. `"85M €"`). |
 | `fatturatoNum` | `number` | Valore numerico del fatturato. |
-| `acvCervedAttuale` | `number` | Valore annuo contrattuale (ACV) Cerved attuale in Euro. |
-| `potenzialeStimatoCerved` | `number` | Potenziale annuo stimato Cerved in Euro. |
+| `acvAttuale` | `number` | Valore annuo contrattuale (ACV) attuale in Euro. |
+| `potenzialeStimato` | `number` | Potenziale annuo stimato in Euro. |
 | `dataScadenzaContratto` | `string` | Data di scadenza contratto in formato `YYYY-MM-DD`. |
 | `citta` | `string` | Sede / provincia dell'azienda. |
 | `dipendenti` | `number` | Numero dipendenti. |
 | `noteStrategiche` | `string` | Sintesi qualitativa del profilo aziendale. |
-| `needCenters` | `Array<NeedCenter>` | Array fisso di 6 oggetti corrispondenti ai 6 Centri di Bisogno Cerved. |
+| `businessInfo` | `BusinessInfo` | Indicatori economico-finanziari ed ESG (`CGS`, `EBITDA`, `PFN`, `DSCR`, `ESGP`, `Innovation Score`, ATECO, gruppo). |
+| `needCenters` | `Array<NeedCenter>` | Array fisso di 6 oggetti corrispondenti ai 6 Centri di Bisogno. |
 
 **Formula derivata:**
-- **Share of Wallet (SoW %):** `(acvCervedAttuale / potenzialeStimatoCerved) * 100`.
+- **Share of Wallet (SoW %):** `(acvAttuale / potenzialeStimato) * 100`.
 
 ### 2.2 Cluster Settoriali (ATECO) Supportati
 1. `Manifattura Export`
@@ -59,15 +61,8 @@ Ogni account memorizzato contiene i seguenti attributi anagrafici, contrattuali 
 5. `Costruzioni & Real Estate`
 6. `Servizi & Tech B2B`
 
-### 2.3 Dataset Demo Precaricato (8 Account)
-1. **Rossi Meccanica SpA** — Marco Rossi | Manifattura Export | Top 10 Revenue | Fatt. 85M € | ACV 48.000 € / Pot. 120.000 €
-2. **BioPharma Italia Srl** — Laura Bianchi | Chimico-Farmaceutico | Scadenza < 6 Mesi | Fatt. 140M € | ACV 65.000 € / Pot. 160.000 €
-3. **Gruppo Logistica Nord** — Giuseppe Verdi | Logistica & Trasporti | Sleeping Giant | Fatt. 110M € | ACV 3.500 € / Pot. 95.000 €
-4. **Tessile Veneto SpA** — Marco Rossi | Manifattura Export | Top 10 Revenue | Fatt. 62M € | ACV 38.000 € / Pot. 85.000 €
-5. **AgroAlimentare Sud SpA** — Laura Bianchi | Agroalimentare GDO | Scadenza < 6 Mesi | Fatt. 95M € | ACV 22.000 € / Pot. 80.000 €
-6. **TechSystem SpA** — Giuseppe Verdi | Servizi & Tech B2B | Sleeping Giant | Fatt. 130M € | ACV 5.000 € / Pot. 110.000 €
-7. **Edilizia Futura Srl** — Marco Rossi | Costruzioni & Real Estate | Scadenza < 6 Mesi | Fatt. 45M € | ACV 14.000 € / Pot. 50.000 €
-8. **Chimica Lombarda SpA** — Laura Bianchi | Chimico-Farmaceutico | Top 10 Revenue | Fatt. 175M € | ACV 82.000 € / Pot. 190.000 €
+### 2.3 Dataset Reale & Demo
+La piattaforma gestisce in produzione **1.428 aziende reali** e **8.568 Need Center** su Supabase Master, oltre a un dataset dimostrativo di 8 account B2B italiani in caso di bootstrap offline.
 
 ### 2.4 Entità `NeedCenter` (I 6 Centri di Bisogno)
 Ogni account include esattamente **6 righe fisse**:
@@ -84,13 +79,13 @@ Ogni riga possiede i seguenti attributi:
 | :--- | :--- | :--- |
 | `id` | Sistema | Identificativo univoco della riga. |
 | `name` | Sistema | Nome del Centro di Bisogno (uno dei 6 fissi). |
-| `systemTrigger` | Sistema (Read-Only) | `"🔥 ALTO POTENZIALE (Alert Cerved)"` oppure `"⚪ Standard"`. |
+| `systemTrigger` | Sistema (Read-Only) | `"🔥 ALTO POTENZIALE (Alert Sistema)"` \| `"🟡 MEDIA PRIORITÀ (Alert Sistema)"` \| `"⚪ Standard"` / `"Nessun Alert"`. |
 | `systemTriggerReason` | Sistema (Read-Only) | Motivazione sintetica dell'alert (es. *"Obbligo CSRD >250 dip."*). |
 | `ancoraggio` | Input KAM (Select) | `L1 Attivo (C-Level)` \| `L2 Attivo (Decision Maker)` \| `Solo L3 - Inesplorato sopra` \| `Solo L3 - Bloccati dal contatto` \| `Vuoto - Inesplorato` \| `Vuoto - Rifiuto Diretto`. |
 | `qualitaPivot` | Input KAM (Select) | `⭐ Sponsor / Pivot` \| `Neutrale / Ricettivo` \| `Transazionale / Freddo` \| `Ostile / Sponsor Competitor` \| `N/A`. |
 | `statoNeed` | Input KAM (Select) | `1. Progetto Aperto / Urgenza` \| `2. Pain Latente` \| `3. Need Assente` \| `4. Ignoto`. |
 | `painSpecifico` | Input KAM (Textarea) | Descrizione libera del bisogno/problema specifico rilevato presso il cliente. |
-| `presidioAttuale` | Input KAM (Select) | `Cerved - Avanzato` \| `Cerved - Base/Parziale` \| `Competitor` \| `In-House / Excel` \| `Scoperto` \| `Ignoto`. |
+| `presidioAttuale` | Input KAM (Select) | `Proprietario - Avanzato` \| `Proprietario - Base/Parziale` \| `Competitor` \| `In-House / Excel` \| `Scoperto` \| `Ignoto`. |
 | `barrieraLeva` | Input KAM (Input text) | Nome referente, competitor installato e scadenza, oppure descrizione del blocco/leva. |
 | `tipoMossa` | Input KAM (Select) | `🛡️ DIFESA (Salita a L1/L2)` \| `📈 UPSELLING (Upgrade/API)` \| `🌉 CROSS-SELLING (Warm Intro da Pivot)` \| `⚔️ DISPLACEMENT (Attacco Competitor)` \| `⏸️ In Pausa / Non prioritario`. |
 | `prossimaAzione` | Input KAM (Input text) | Descrizione operativa della prossima azione commerciale. |
@@ -105,10 +100,10 @@ Ogni riga possiede i seguenti attributi:
 Il sistema ricalcola dinamicamente un badge diagnostico e un consiglio tattico (mostrato in tooltip) per ogni riga della matrice, valutando le regole nel seguente ordine di priorità:
 
 1. **🚨 ALLARME CHURN (`CHURN_RISK` — livello `danger`)**
-   - **Condizione:** `presidioAttuale` inizia con `"Cerved"` **E** `ancoraggio` è `"Solo L3 - Inesplorato sopra"` oppure `"Solo L3 - Bloccati dal contatto"`.
-   - **Consiglio:** attivare manovra di salita a L1/L2 entro 15 giorni con supporto del Management Cerved.
+   - **Condizione:** `presidioAttuale` inizia con `"Proprietario"` **E** `ancoraggio` è `"Solo L3 - Inesplorato sopra"` oppure `"Solo L3 - Bloccati dal contatto"`.
+   - **Consiglio:** attivare manovra di salita a L1/L2 entro 15 giorni con supporto del Management.
 2. **📈 UPSELL VELOCE (`UPSELL_READY` — livello `success`)**
-   - **Condizione:** `presidioAttuale` è `"Cerved - Base/Parziale"` **E** `ancoraggio` è `"L1 Attivo (C-Level)"` oppure `"L2 Attivo (Decision Maker)"`.
+   - **Condizione:** `presidioAttuale` è `"Proprietario - Base/Parziale"` **E** `ancoraggio` è `"L1 Attivo (C-Level)"` oppure `"L2 Attivo (Decision Maker)"`.
    - **Consiglio:** proporre upgrade avanzato (API automatizzate, integrazione ERP o modulo Premium).
 3. **🌉 WARM INTRO (`WARM_CROSS_SELL` — livello `emerald`)**
    - **Condizione:** `systemTrigger` contiene `"ALTO POTENZIALE"` **E** `ancoraggio` è `"Vuoto - Inesplorato"` **E** sullo stesso account esiste almeno un'altra riga con `qualitaPivot === "⭐ Sponsor / Pivot"`.
@@ -124,7 +119,7 @@ Il sistema ricalcola dinamicamente un badge diagnostico e un consiglio tattico (
 
 ### 3.2 AI Strategic Advisor a Livello Account (`generateStrategicAdvisorPoints`)
 All'apertura della scheda di un account (Tab 2), il sistema genera automaticamente un pannello di sintesi esecutiva con card strategiche basate sulle seguenti condizioni:
-- **Rischio Churn Immediato:** se esiste almeno una riga Cerved presidiata solo a livello L3, espone l'ACV a rischio, le aree coinvolte e la data di scadenza del contratto.
+- **Rischio Churn Immediato:** se esiste almeno una riga proprietaria presidiata solo a livello L3, espone l'ACV a rischio, le aree coinvolte e la data di scadenza del contratto.
 - **Sleeping Giant / Basso SoW:** se `panierType === "Sleeping Giant"` oppure `SoW < 20%`, evidenzia il divario tra fatturato/potenziale stimato e ACV attuale.
 - **Sinergia Cross-Selling:** se l'account ha almeno uno *Sponsor/Pivot* e almeno un'area con *Trigger Alto Potenziale* inesplorata, suggerisce l'incrocio diretto (Area Sponsor → Area Target). In assenza di Sponsor, segnala comunque il *Whitespace Prioritario non Presidiato*.
 - **Posizioni Competitor da Attaccare:** elenca le aree occupate da concorrenti suggerendo il confronto con battlecard di settore.
@@ -137,54 +132,52 @@ All'apertura della scheda di un account (Tab 2), il sistema genera automaticamen
 
 ## 4. Layout, Navigazione e Controlli Globali
 
-### 4.1 Sidebar Laterale Sinistra (fissa, nascosta in stampa)
-1. **Header Brand:** logo iconico Cerved (`C`), titolo **"Segmento Corporate"** con badge `Radar` e sottotitolo *"Account Intelligence B2B"*.
+### 4.1 Sidebar Laterale Sinistra (fissa su Desktop, Drawer su Mobile, nascosta in stampa)
+1. **Header Brand:** logo iconico `CR`, titolo **"Corporate Radar"** e sottotitolo *"Account Intelligence v3.0"*.
 2. **Widget "Metodo 25 Top Account (10+10+5)":** mostra in tempo reale il conteggio degli account presenti nel database suddivisi per `Revenue`, `<6 Mesi` e `Sleeping`.
-3. **Menu di Navigazione (4 Tab):**
-   - `1. Executive Radar & BI`
-   - `2. Matrice Operativa KAM` (con badge del numero di account filtrati)
-   - `3. Radar Opportunità & Rischi` (con badge rosso del numero totale di alert `CHURN_RISK` + `GATEKEEPER`)
-   - `4. To-Do List & Similarity` (con badge verde del numero totale di azioni aperte non in pausa)
+3. **Menu di Navigazione (5 Viste):**
+   - `Executive Radar`
+   - `Account & Matrice`
+   - `Radar & To-Do`
+   - `Salesia Copilot`
+   - `Battlecards`
 4. **Area Utility in basso:**
-   - Indicatore di disponibilità database locale (`Local DB Ready`).
-   - Pulsante **Toggle Tema Chiaro/Scuro** (`toggleDarkMode`) con aggiornamento dinamico della palette dei grafici Chart.js.
-   - Pulsante **Ripristina Dati** (`confirmResetData`) con richiesta di conferma prima del reset al dataset demo iniziale.
-   - Pulsante **Esporta JSON** (`exportDataJSON`) che scarica il file `Cerved_Account_Intelligence_YYYY-MM-DD.json`.
+   - Indicatore di stato sync **Supabase Master**.
+   - Pulsante **Toggle Tema Chiaro/Scuro** con aggiornamento dinamico della palette.
+   - Pulsante **Ripristina Dati** con richiesta di conferma prima del reset al dataset demo iniziale.
+   - Pulsante **Esporta JSON** che scarica il file `Corporate_Account_Intelligence_YYYY-MM-DD.json`.
 
 ### 4.2 Global Filter Bar (Header Superiore)
 I filtri operano in modo congiunto e aggiornano istantaneamente tutte le viste attive (KPI, grafici, lista account, quadranti radar e To-Do list):
-- **Ricerca testuale live:** filtra per `accountName`, `piva` o `citta` (case-insensitive).
-- **Filtro KAM:** `Tutti i KAM` | `Marco Rossi` | `Laura Bianchi` | `Giuseppe Verdi`.
-- **Filtro Paniere:** `Tutti i Panieri` | `Top 10 Revenue` | `Scadenza < 6 Mesi` | `Sleeping Giant`.
-- **Filtro Cluster:** `Tutti i Settori` | i 6 Cluster ATECO.
+- **Ricerca testuale live:** filtra per `accountName`, `piva`, `citta` o `settore` (case-insensitive).
+- **Filtro KAM:** `Tutti i KAM` o singolo KAM titolare.
 - **Azioni rapide a destra:**
-  - Pulsante **Nuovo Account** (apre il modale di creazione).
-  - Pulsante **Stampa / Salva PDF** (`window.print()`).
+  - **Salva Snapshot**, **Esporta JSON**, **Importa JSON**, **Toggle Tema**, **Stampa / Salva PDF** (`window.print()`).
 
 ---
 
-## 5. Specifiche delle 4 Viste Applicative
+## 5. Specifiche delle Viste Applicative
 
 ### 5.1 Tab 1 — Executive Radar & BI Dashboard
 Vista direzionale di sintesi sul portafoglio filtrato.
 
 #### A. Le 4 KPI Cards
 1. **ACV Gestito vs Potenziale:**
-   - Somma di `acvCervedAttuale` e somma di `potenzialeStimatoCerved`.
+   - Somma di `acvAttuale` e somma di `potenzialeStimato`.
    - **Share of Wallet Medio (%):** `(totaleACV / totalePotenziale) * 100` con barra di progresso visuale.
 2. **Valore a Rischio Churn (€):**
-   - Somma dell'ACV degli account che presentano almeno una riga con diagnosi `CHURN_RISK`, più badge con il conteggio degli account coinvolti.
+   - Somma dell'ACV degli account che presentano almeno una riga con diagnosi `CHURN_RISK`, distinguendo **Account Risk** e **Line Risk**.
 3. **Pipeline Whitespace (€):**
-   - Stima del potenziale non ancora catturato su righe con `systemTrigger` ad *ALTO POTENZIALE* non presidiate da Cerved (calcolato come `Math.round(potenzialeStimatoCerved / 6)` per ogni centro di bisogno eleggibile) + conteggio totale degli `Alert 🔥` attivi.
+   - Stima del potenziale non ancora catturato su righe con `systemTrigger` ad *ALTO POTENZIALE* non presidiate (vincolata al residuo reale per account) + conteggio totale degli `Alert 🔥` attivi.
 4. **Inesplorato vs Rifiuto (Indice di Comfort Zone):**
    - Formula: `(totale "Vuoto - Inesplorato" / (totale "Vuoto - Inesplorato" + totale "Vuoto - Rifiuto Diretto")) * 100`.
    - Espone il confronto numerico diretto tra `Inesplorati` e `Rifiuti Reali`.
 
-#### B. I 4 Grafici Interattivi (Chart.js)
-1. **Presidio dei 6 Centri di Bisogno (Stacked Bar Chart):**
+#### B. Grafici Interattivi
+1. **Presidio dei 6 Centri di Bisogno:**
    - Asse X: i 6 Centri di Bisogno.
-   - 5 serie impilate: `Cerved Avanzato`, `Cerved Base`, `Competitor`, `In-House / Excel`, `Scoperto / Ignoto`.
-2. **Matrice Share of Wallet vs Solidità Relazionale (Bubble Chart):**
+   - 5 serie impilate: `Proprietario Avanzato`, `Proprietario Base`, `Competitor`, `In-House / Excel`, `Scoperto / Ignoto`.
+2. **Matrice Share of Wallet vs Solidità Relazionale (Bubble Matrix):**
    - Asse X (0–100%): Share of Wallet dell'account.
    - Asse Y (1–10): **Punteggio di Solidità Relazionale**, calcolato a partire da base `4`:
      - `+3` se l'account ha almeno un ancoraggio `L1`
@@ -192,13 +185,8 @@ Vista direzionale di sintesi sul portafoglio filtrato.
      - `+2` se ha almeno uno `Sponsor / Pivot`
      - `-2` se ha almeno un ancoraggio `Bloccati`
      - Clamped nell'intervallo `[1, 10]`.
-   - Raggio bolla: proporzionale all'ACV (`Math.max(6, Math.min(22, Math.round(acv / 4000)))`).
-   - Codice colore: Verde (`Sleeping Giant`), Rosso (`relScore <= 4` e `ACV > 30.000 €`), Ambra (`Top 10 Revenue`), Azzurro (altri).
+   - Cap performance: **Top 60** punti in vista aggregata.
    - Tooltip interattivo con nome account, SoW %, punteggio relazionale e ACV.
-3. **Analisi "Spazi Vuoti" per KAM (Grouped Bar Chart):**
-   - Confronta i 3 KAM su tre metriche: `Spazi Inesplorati`, `Bloccati da L3`, `Coperti L1/L2 Attivi`.
-4. **Shadow Market Share (Doughnut Chart):**
-   - Distribuzione complessiva di tutti i Centri di Bisogno tra `In-House / Excel (Fai da Te)`, `Competitor (Cribis/D&B)`, `Completamente Scoperto` e `Cerved Attivo`.
 
 ---
 
@@ -206,10 +194,12 @@ Vista direzionale di sintesi sul portafoglio filtrato.
 Layout split-view per l'operatività quotidiana sui singoli clienti.
 
 - **Colonna Sinistra — Selettore Account:**
-  - Elenca gli account filtrati con: Ragione Sociale, icona stella dorata se presente almeno uno `⭐ Sponsor / Pivot`, badge Paniere colorato, KAM assegnato, ACV, SoW % e barra di avanzamento SoW.
+  - Elenca gli account filtrati (cap performance **Top 80**) con: Ragione Sociale, icona stella dorata se presente almeno uno `⭐ Sponsor / Pivot`, badge Paniere colorato, KAM assegnato, ACV, SoW % e barra di avanzamento SoW.
   - Selezionando un account si aggiorna il workspace di destra.
 - **Area Destra — Scheda Intelligente e Matrice:**
-  - **Header Account:** Ragione Sociale, P.IVA, Cluster ATECO, città, dipendenti, KAM, e 4 card riepilogative (Fatturato, ACV Cerved, Share of Wallet %, Scadenza Contratto).
+  - **Header Account:** Ragione Sociale, P.IVA, Cluster ATECO, città, dipendenti, KAM, 4 card riepilogative (`Fatturato`, `ACV Attuale`, `Share of Wallet %`, `Scadenza Contratto`) e bottoni 1-click **Pre-Call Brief** & **Email Executive**.
+  - **Pannello Business Information:** `CGS`, `EBITDA`, `PFN`, `DSCR`, `ESGP`, `Innovation Score`, dati societari e gruppo.
+  - **Card Archetipo Strategico & Account Gemelli ("Perché è simile"):** classificazione live e Top 4 gemelli con driver esplicativi e `Playbook replicabile`.
   - **Box AI Strategic Advisor:** riepilogo automatico delle diagnosi e delle manovre prioritarie sull'account.
   - **Tabella Interattiva dei 6 Centri di Bisogno (10 colonne):**
     1. *Centro di Bisogno & Trigger* (con badge `ALTO POTENZIALE` e motivazione o `Standard`)
@@ -265,21 +255,21 @@ Divisa in due sezioni operative:
 ## 6. Creazione Nuovi Account e Funzioni di Supporto
 
 ### 6.1 Modale "Nuovo Account"
-Accessibile dal pulsante in testata. Consente di inserire un nuovo cliente con i seguenti campi:
-- **Obbligatori:** `Ragione Sociale`, `Partita IVA`, `KAM Assegnato`, `Cluster Settore (ATECO)`, `Paniere Strategico`, `ACV Attuale Cerved (€)`, `Potenziale Stimato Cerved (€)`.
+Accessibile dalla Sidebar. Consente di inserire un nuovo cliente con i seguenti campi:
+- **Obbligatori:** `Ragione Sociale`, `Partita IVA`, `KAM Assegnato`, `Cluster Settore (ATECO)`, `Paniere Strategico`, `ACV Attuale (€)`, `Potenziale Stimato (€)`.
 - **Opzionali (con default):** `Fatturato Azienda` (default `"50M €"`), `Scadenza Contratto` (default `"2027-01-31"`).
 
 Alla conferma:
-- Crea il nuovo account con i **6 Centri di Bisogno pre-inizializzati** (in particolare `1. Credit & Risk` impostato su Cerved Base / Solo L3 per stimolare la mappatura decisionale e `4. ESG & Filiera` con trigger `ALTO POTENZIALE` per CSRD).
-- Inserisce l'account in testa alla lista, salva in `localStorage`, aggiorna tutti i filtri/contatori e apre automaticamente la nuova scheda nel Tab 2.
+- Crea il nuovo account con i **6 Centri di Bisogno pre-inizializzati** (in particolare `1. Credit & Risk` impostato su Proprietario Base / Solo L3 per stimolare la mappatura decisionale e `4. ESG & Filiera` con trigger `ALTO POTENZIALE` per CSRD).
+- Inserisce l'account in testa alla lista, sincronizza con Supabase Master e `localStorage`, aggiorna tutti i filtri/contatori e apre automaticamente la nuova scheda nel Tab 2.
 
 ### 6.2 Notifiche Toast
-Sistema di feedback visivo non bloccante in basso a destra (`success`, `error`, `info`) con chiusura automatica dopo 3,5 secondi per confermare salvataggi, reset, esportazioni, creazione account, cambio tema e copia degli script.
+Sistema di feedback visivo non bloccante (`success`, `error`, `info`) con chiusura automatica dopo 3,5 secondi per confermare salvataggi, reset, esportazioni, creazione account, cambio tema e copia degli script.
 
 ---
 
 ## 7. Requisiti Non Funzionali e Vincoli
 
-- **Zero dipendenze server:** piena operatività offline dopo il caricamento delle librerie CDN; nessun dato trasmesso verso server esterni.
-- **Reattività immediata:** aggiornamento sincrono di KPI, grafici, diagnosi e badge ad ogni modifica dell'utente senza ricaricamento della pagina.
-- **Leggibilità Executive:** contrasto elevato in dark mode, codifica cromatica semantica coerente (Rosso = Rischio/Difesa, Azzurro = Upsell/Cerved, Verde = Warm Cross-Sell/Sleeping Giant, Viola = Competitor, Ambra = Warning/In-House) e compatibilità con layout desktop/wide-screen e stampa.
+- **Resilienza Offline & Storage `< 5MB`:** piena operatività su mirror locale `localStorage` (con strip di `businessInfo` per restare `< 5MB`) e sincronizzazione asincrona con Supabase Master (`limit=1000`).
+- **Reattività immediata:** aggiornamento sincrono di KPI, grafici, diagnosi e badge ad ogni modifica dell'utente senza ricaricamento della pagina; cap performance `Top 50/60/80/40` su viste ad alta cardinalità.
+- **Leggibilità Executive & Smartphone-First:** contrasto elevato in dark mode, codifica cromatica semantica coerente (Rosso = Rischio/Difesa, Azzurro = Upsell/Proprietario, Verde = Warm Cross-Sell/Sleeping Giant, Viola = Competitor, Ambra = Warning/In-House) e compatibilità con layout mobile (`390x844`), desktop (`1440x900`) e stampa (`@media print`).

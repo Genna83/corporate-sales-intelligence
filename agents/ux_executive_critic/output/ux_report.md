@@ -1,6 +1,6 @@
 # UX Executive Audit Report — WBS-09
 
-**Target:** `apps/radar/dist/index.html` (Cerved Account Intelligence & Whitespace Radar `v2.6`)  
+**Target:** `apps/radar/dist/index.html` (Corporate Account Intelligence & Whitespace Radar `v2.6`)  
 **Contratto di Riferimento:** `shared_state/ui/ui_contract.md` (`v1.0.0`)  
 **Ambiente di Verifica:** Google Chrome Headless via Chrome DevTools Protocol (viewport `1920x1080`)  
 **Esito Complessivo:** **PASS (Conforme — 0 difetti bloccanti o visivi)**
@@ -12,13 +12,13 @@
 | Area Verificata | Esito | Evidenza Osservata |
 | :--- | :--- | :--- |
 | **Layout Desktop / Wide-Screen (`1920x1080`)** | PASS | Sidebar fissa (`288px`) con brand header, widget *Metodo 25 Top Account (10+10+5)* (`3 Revenue`, `3 <6 Mesi`, `2 Sleeping`), 4 tab con badge dinamici (`8`, `5`, `32`), utility bar inferiore e Global Filter Bar superiore. Nessun overflow orizzontale (`overflowX: false`). |
-| **Dark Mode Default vs Light Mode** | PASS | Avvio di default con `<html class="dark">`. Il toggle `toggleDarkMode()` aggiorna la classe su `<html>`, salva `cerved_theme = "light"` in `localStorage`, mostra toast informativo e re-renderizza i 4 grafici Chart.js con palette chiara ad alto contrasto. |
+| **Dark Mode Default vs Light Mode** | PASS | Avvio di default con `<html class="dark">`. Il toggle `toggleDarkMode()` aggiorna la classe su `<html>`, salva `radar_theme = "light"` in `localStorage`, mostra toast informativo e re-renderizza i 4 grafici Chart.js con palette chiara ad alto contrasto. |
 | **4 Grafici Chart.js `4.4.1`** | PASS | Tutti e 4 i grafici (*1. Presidio dei 6 Centri di Bisogno*, *2. Matrice Share of Wallet vs Solidità Relazionale*, *3. Analisi "Spazi Vuoti" per KAM*, *4. Shadow Market Share*) risultano leggibili, proporzionati, senza sovrapposizioni di etichette e con legende chiare sia in Dark Mode sia in Light Mode. |
 | **Tab 2 — Matrice Operativa KAM & Validazione** | PASS | Split-view funzionante (`Portafoglio (8)` a sinistra, scheda + 4 summary card + 2 card *AI Strategic Advisor* + matrice 6×10 colonne a destra). Rilevato alert `"Chi ha detto no?"` (`1` occorrenza attiva sul dataset demo). Click su `"Salva Variazioni"` mostra toast `Variazioni salvate in LocalStorage.`. |
 | **Tab 3 — Radar Opportunità & Rischi + `jumpToAccount`** | PASS | Griglia a 4 quadranti colorati (*1. Difesa/Churn Risk* `5`, *2. Upsell Veloce* `10`, *3. Warm Cross-Sell* `10`, *4. Competitor Switch* `7`) con 32 pulsanti `jumpToAccount(...)`. Il click su `Risolvi →` seleziona `acc_1` e attiva correttamente il Tab 2. |
 | **Tab 4 — To-Do List Trimestrale & Similarity Engine** | PASS | Elenco cronologico (32 azioni aperte, badge rossi `"Scaduto!"`, 32 checkbox), filtri per tipologia di mossa / completate e *Sector Battlecard* con *Account Gemelli*, *Pain Critici* e pulsante `"Copia Pitch"`. |
 | **Modale "Nuovo Account"** | PASS | Apertura modale (`openNewAccountModal()`), compilazione form (`Test UX S.p.A.`, P.IVA `11223344556`, ACV `25000`, Potenziale `100000`), submit con aggiunta in testa (`count: 9` in `localStorage`), chiusura modale, salto al Tab 2 e toast di conferma. |
-| **Export JSON & Ripristina Dati** | PASS | `exportDataJSON()` genera il download `Cerved_Account_Intelligence_2026-12-05.json` con toast `success`. `confirmResetData()` ripristina gli 8 account demo in `localStorage` (`count: 8`) con toast `info`. |
+| **Export JSON & Ripristina Dati** | PASS | `exportDataJSON()` genera il download `Corporate_Account_Intelligence_2026-12-05.json` con toast `success`. `confirmResetData()` ripristina gli 8 account demo in `localStorage` (`count: 8`) con toast `info`. |
 | **`@media print` (Stampa / PDF)** | PASS | In emulazione `print`, `aside` e `#global-filter-bar` hanno `display: none`, il body forza sfondo bianco (`rgb(255, 255, 255)`) e testo scuro leggibile, con card e grafici impaginati a larghezza piena e `break-inside: avoid`. |
 | **Console Browser & Eccezioni JS** | PASS | `0` eccezioni non gestite (`consoleErrors: []`) durante l'intero flusso end-to-end. |
 
@@ -56,7 +56,7 @@
 | :--- | :--- | :--- |
 | **Badge Versione & Utility Sidebar** | PASS | Badge `v2.7` visibile in Sidebar; presenti i pulsanti `Salva Snapshot` e `Importa JSON` (`#import-json-input`) accanto a `Esporta JSON` e `Ripristina Dati Demo`. |
 | **Card 2 — Churn Account Risk vs Line Risk** | PASS | Visualizza `Account Risk` (account senza L1/L2) separato da `Line Risk (protetti L1/L2): 132.000 € (4)` con layout pulito e leggibile. |
-| **Salva Snapshot & Delta `Δ` sulle KPI Card** | PASS | Click su `Salva Snapshot` salva in `cerved_intelligence_snapshots_v1` (`count: 1`, toast `Snapshot salvato (2026-12-05)`). Alla creazione di un nuovo account (`Delta Test SpA`), le 4 KPI Card mostrano i rispettivi badge delta (`Δ +40.000 €`, `Δ +40.000 €`, `Δ +20.000 €`, `Δ +3%`) e il sottotitolo `• Δ vs snapshot 2026-12-05`. |
+| **Salva Snapshot & Delta `Δ` sulle KPI Card** | PASS | Click su `Salva Snapshot` salva in `intelligence_snapshots_v1` (`count: 1`, toast `Snapshot salvato (2026-12-05)`). Alla creazione di un nuovo account (`Delta Test SpA`), le 4 KPI Card mostrano i rispettivi badge delta (`Δ +40.000 €`, `Δ +40.000 €`, `Δ +20.000 €`, `Δ +3%`) e il sottotitolo `• Δ vs snapshot 2026-12-05`. |
 | **Importa JSON (Valido + Invalido)** | PASS | File JSON corrotto genera toast di errore rosso `File JSON non valido o corrotto.`. File JSON valido con 2 account aggiorna `localStorage` (`count: 2`) e mostra toast verde `Importati 2 account con successo.`. |
 | **Tab 3 — Badge Urgenza & Ordinamento (`daysToRenewal`)** | PASS | I 4 quadranti mostrano le card ordinate per scadenza crescente con badge semantici (`Scade tra 85g` rosso, `Scade tra 116g`/`146g` ambra, `Rinnovo: 2027-09-30` slate). |
 | **Console Browser & Eccezioni JS** | PASS | `0` eccezioni non gestite (`consoleErrors: []`). |

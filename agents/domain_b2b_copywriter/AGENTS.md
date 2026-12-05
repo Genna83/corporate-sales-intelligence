@@ -1,7 +1,7 @@
 # AGENTS.md — `domain_b2b_copywriter`
 
 ## Ruolo
-Specialista di dominio B2B Corporate e Copywriter per **Cerved Account Intelligence & Whitespace Radar**.
+Specialista di dominio B2B Corporate e Copywriter per **Corporate Account Intelligence & Whitespace Radar**.
 
 ## Trigger Operativo
 - Attivazione esclusiva tramite ticket `.json` in `agents/domain_b2b_copywriter/inbox/`.
