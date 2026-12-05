@@ -7,7 +7,11 @@ import {
   SYSTEM_TRIGGERS,
   formatCurrency
 } from "../engine/constants";
-import { computeRowDiagnosis, generateStrategicAdvisorPoints } from "../engine/diagnosis";
+import {
+  computeRowDiagnosis,
+  generateStrategicAdvisorPoints,
+  isMissingRefusalDetail
+} from "../engine/diagnosis";
 
 interface AccountDetailProps {
   accounts: Account[];
@@ -17,7 +21,7 @@ interface AccountDetailProps {
     accountId: string,
     ncId: string,
     field: keyof NeedCenterRow,
-    value: string
+    value: string | boolean
   ) => void;
 }
 
@@ -218,6 +222,7 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
             {account.needCenters.map((nc) => {
               const diag = computeRowDiagnosis(nc, account);
               const badgeCls = DIAG_BADGE_CLASSES[diag.level] || DIAG_BADGE_CLASSES.slate;
+              const missingRefusal = isMissingRefusalDetail(nc);
               return (
                 <div key={nc.id} className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
@@ -269,6 +274,11 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
                           </option>
                         ))}
                       </select>
+                      {missingRefusal && (
+                        <div className="mt-1.5 px-2.5 py-1.5 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-[11px] font-semibold">
+                          ⚠️ Chi ha detto no? Specifica referente/motivo
+                        </div>
+                      )}
                     </div>
 
                     <div>
@@ -311,13 +321,32 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
 
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                        Barriera / Leva
+                      </label>
+                      <input
+                        type="text"
+                        value={nc.barrieraLeva || ""}
+                        onChange={(e) =>
+                          onUpdateNeedCenter(account.id, nc.id, "barrieraLeva", e.target.value)
+                        }
+                        placeholder="Referente, motivo o leva..."
+                        className={`w-full min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border text-xs text-slate-900 dark:text-white ${
+                          missingRefusal
+                            ? "border-amber-500 ring-1 ring-amber-400/50"
+                            : "border-slate-200 dark:border-slate-700"
+                        }`}
+                      />
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
                         Next Action
                       </label>
                       <input
                         type="text"
-                        value={nc.nextAction || ""}
+                        value={nc.prossimaAzione ?? nc.nextAction ?? ""}
                         onChange={(e) =>
-                          onUpdateNeedCenter(account.id, nc.id, "nextAction", e.target.value)
+                          onUpdateNeedCenter(account.id, nc.id, "prossimaAzione", e.target.value)
                         }
                         placeholder="Azione..."
                         className="w-full min-h-[44px] px-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-900 dark:text-white"
@@ -339,6 +368,7 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
                   <th className="px-3 py-3">Ancoraggio</th>
                   <th className="px-3 py-3">Pivot</th>
                   <th className="px-3 py-3">Presidio Attuale</th>
+                  <th className="px-3 py-3">Barriera / Leva</th>
                   <th className="px-3 py-3">Diagnosi</th>
                   <th className="px-3 py-3">Next Action</th>
                 </tr>
@@ -347,6 +377,7 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
                 {account.needCenters.map((nc) => {
                   const diag = computeRowDiagnosis(nc, account);
                   const badgeCls = DIAG_BADGE_CLASSES[diag.level] || DIAG_BADGE_CLASSES.slate;
+                  const missingRefusal = isMissingRefusalDetail(nc);
                   return (
                     <tr key={nc.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
                       <td className="px-3 py-2.5 font-semibold text-slate-900 dark:text-white">
@@ -381,6 +412,11 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
                             </option>
                           ))}
                         </select>
+                        {missingRefusal && (
+                          <div className="mt-1 px-2 py-0.5 rounded bg-amber-100 dark:bg-amber-950/70 border border-amber-300 dark:border-amber-700 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
+                            ⚠️ Chi ha detto no? Specifica referente/motivo
+                          </div>
+                        )}
                       </td>
                       <td className="px-3 py-2.5">
                         <select
@@ -413,6 +449,21 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
                         </select>
                       </td>
                       <td className="px-3 py-2.5">
+                        <input
+                          type="text"
+                          value={nc.barrieraLeva || ""}
+                          onChange={(e) =>
+                            onUpdateNeedCenter(account.id, nc.id, "barrieraLeva", e.target.value)
+                          }
+                          placeholder="Referente/motivo..."
+                          className={`w-full p-1.5 rounded bg-slate-50 dark:bg-slate-800 border text-[11px] ${
+                            missingRefusal
+                              ? "border-amber-500 ring-1 ring-amber-400/50"
+                              : "border-slate-200 dark:border-slate-700"
+                          }`}
+                        />
+                      </td>
+                      <td className="px-3 py-2.5">
                         <span
                           className={`inline-block px-2 py-0.5 rounded font-semibold text-[11px] ${badgeCls}`}
                           title={diag.advice}
@@ -423,9 +474,9 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
                       <td className="px-3 py-2.5">
                         <input
                           type="text"
-                          value={nc.nextAction || ""}
+                          value={nc.prossimaAzione ?? nc.nextAction ?? ""}
                           onChange={(e) =>
-                            onUpdateNeedCenter(account.id, nc.id, "nextAction", e.target.value)
+                            onUpdateNeedCenter(account.id, nc.id, "prossimaAzione", e.target.value)
                           }
                           placeholder="Azione..."
                           className="w-full p-1.5 rounded bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-[11px]"

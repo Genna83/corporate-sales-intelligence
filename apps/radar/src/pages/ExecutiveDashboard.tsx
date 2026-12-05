@@ -81,7 +81,7 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
         <KpiCard
           title="ACV a Rischio Churn"
           value={formatCurrency(kpi.churnRiskValue)}
-          subtitle={`${kpi.churnRiskCount} account con alert`}
+          subtitle={`${kpi.churnRiskCount} account con alert · Line Risk (protetti L1/L2): ${formatCurrency(kpi.lineRiskValue)} (${kpi.lineRiskCount})`}
           accentClass="text-rose-600 dark:text-rose-400"
         />
       </div>

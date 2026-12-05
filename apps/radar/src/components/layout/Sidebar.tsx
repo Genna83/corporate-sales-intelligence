@@ -1,13 +1,17 @@
 import React from "react";
-import { LayoutDashboard, Building2, Bot, Swords, Plus, X } from "lucide-react";
+import { LayoutDashboard, Building2, Crosshair, Bot, Swords, Plus, X } from "lucide-react";
+import { Account } from "../../types/domain";
+import { computeSidebarCounts } from "../../engine/kpi";
 
-export type TabId = "executive" | "account" | "salesia" | "battlecards";
+export type TabId = "executive" | "account" | "radar" | "salesia" | "battlecards";
 
 interface SidebarProps {
   activeTab: TabId;
   onSelectTab: (tab: TabId) => void;
   onOpenNewAccount: () => void;
   accountCount: number;
+  accounts: Account[];
+  allAccounts?: Account[];
   isMobileOpen: boolean;
   onCloseMobile: () => void;
 }
@@ -17,12 +21,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onSelectTab,
   onOpenNewAccount,
   accountCount,
+  accounts,
+  allAccounts,
   isMobileOpen,
   onCloseMobile
 }) => {
+  const sidebarCounts = computeSidebarCounts(allAccounts ?? accounts, accounts);
+  const radarOpenCount = sidebarCounts.tab4OpenTodoCount;
+
   const navItems: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: "executive", label: "Executive Radar", icon: <LayoutDashboard className="w-4 h-4" /> },
     { id: "account", label: "Account & Matrice", icon: <Building2 className="w-4 h-4" /> },
+    { id: "radar", label: "Radar & To-Do", icon: <Crosshair className="w-4 h-4" /> },
     { id: "salesia", label: "Salesia Copilot", icon: <Bot className="w-4 h-4" /> },
     { id: "battlecards", label: "Battlecards", icon: <Swords className="w-4 h-4" /> }
   ];
@@ -40,7 +50,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   const renderContent = (isDrawer: boolean) => (
     <div className="flex flex-col justify-between h-full">
       <div>
-        <div className="flex items-center justify-between gap-2 px-2 py-2 mb-6">
+        <div className="flex items-center justify-between gap-2 px-2 py-2 mb-4">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-sky-600 text-white flex items-center justify-center font-bold text-sm shadow-sm">
               CR
@@ -66,6 +76,39 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
+        {/* Widget Metodo 25 Top Account (10+10+5) */}
+        <div className="mb-4 p-3 rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+            Metodo 25 Top Account (10+10+5)
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 text-center">
+            <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+              <div className="text-xs font-mono-num font-bold text-amber-600 dark:text-amber-400">
+                {sidebarCounts.panierCounts.revenue}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                Revenue
+              </div>
+            </div>
+            <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+              <div className="text-xs font-mono-num font-bold text-rose-600 dark:text-rose-400">
+                {sidebarCounts.panierCounts.scadenza6Mesi}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                &lt;6 Mesi
+              </div>
+            </div>
+            <div className="p-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200/70 dark:border-slate-800">
+              <div className="text-xs font-mono-num font-bold text-emerald-600 dark:text-emerald-400">
+                {sidebarCounts.panierCounts.sleeping}
+              </div>
+              <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                Sleeping
+              </div>
+            </div>
+          </div>
+        </div>
+
         <nav className="space-y-1">
           {navItems.map((item) => {
             const active = activeTab === item.id;
@@ -87,6 +130,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 {item.id === "account" && (
                   <span className="text-xs font-mono-num px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
                     {accountCount}
+                  </span>
+                )}
+                {item.id === "radar" && (
+                  <span className="text-xs font-mono-num px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 font-semibold">
+                    {radarOpenCount}
                   </span>
                 )}
               </button>

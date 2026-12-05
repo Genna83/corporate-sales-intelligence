@@ -7,8 +7,10 @@ import { BottomNav } from "./components/layout/BottomNav";
 import { Header } from "./components/layout/Header";
 import { ExecutiveDashboard } from "./pages/ExecutiveDashboard";
 import { AccountDetail } from "./pages/AccountDetail";
+import { OpportunityRadar } from "./pages/OpportunityRadar";
 import { SalesiaCopilot } from "./pages/SalesiaCopilot";
 import { BattlecardsView } from "./pages/BattlecardsView";
+import { computeSidebarCounts } from "./engine/kpi";
 import { AccountModal } from "./components/modals/AccountModal";
 import { ToastContainer, ToastItem } from "./components/common/ToastContainer";
 
@@ -52,6 +54,11 @@ export const App: React.FC = () => {
     return accounts.filter((a) => a.kamOwner === kamFilter);
   }, [accounts, kamFilter]);
 
+  const radarOpenCount = useMemo(
+    () => computeSidebarCounts(accounts, filteredAccounts).tab4OpenTodoCount,
+    [accounts, filteredAccounts]
+  );
+
   const handleSelectAccount = (id: string) => {
     setSelectedAccountId(id);
     setActiveTab("account");
@@ -61,10 +68,14 @@ export const App: React.FC = () => {
     accountId: string,
     ncId: string,
     field: keyof NeedCenterRow,
-    value: string
+    value: string | boolean
   ) => {
     updateNeedCenterField(accountId, ncId, field, value);
-    addToast("Matrice aggiornata", "success");
+    if (field === "completata") {
+      addToast(value ? "Azione completata" : "Azione riaperta", "success");
+    } else {
+      addToast("Matrice aggiornata", "success");
+    }
   };
 
   const handleSaveSnapshot = () => {
@@ -113,6 +124,8 @@ export const App: React.FC = () => {
         onSelectTab={setActiveTab}
         onOpenNewAccount={() => setIsNewAccountOpen(true)}
         accountCount={filteredAccounts.length}
+        accounts={filteredAccounts}
+        allAccounts={accounts}
         isMobileOpen={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
       />
@@ -147,6 +160,13 @@ export const App: React.FC = () => {
               onUpdateNeedCenter={handleUpdateNeedCenter}
             />
           )}
+          {activeTab === "radar" && (
+            <OpportunityRadar
+              accounts={filteredAccounts}
+              onSelectAccount={handleSelectAccount}
+              onUpdateNeedCenter={handleUpdateNeedCenter}
+            />
+          )}
           {activeTab === "salesia" && (
             <SalesiaCopilot
               accounts={filteredAccounts}
@@ -165,6 +185,7 @@ export const App: React.FC = () => {
         activeTab={activeTab}
         onSelectTab={setActiveTab}
         accountCount={filteredAccounts.length}
+        radarCount={radarOpenCount}
       />
 
       <AccountModal

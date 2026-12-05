@@ -43,28 +43,41 @@ export type NeedCenterId =
   | "analytics_api";
 
 export interface NeedCenterRow {
-  id: NeedCenterId;
+  id: NeedCenterId | string;
+  position?: number;
   name: string;
-  systemTrigger: SystemTrigger;
+  systemTrigger: SystemTrigger | string;
   systemTriggerReason: string;
-  ancoraggio: Ancoraggio;
-  qualitaPivot: QualitaPivot;
-  presidioAttuale: PresidioAttuale;
-  competitorNome: string;
-  nextAction: string;
-  actionDueDate: string;
-  actionOwner: string;
+  ancoraggio: Ancoraggio | string;
+  qualitaPivot: QualitaPivot | string;
+  statoNeed?: string;
+  painSpecifico?: string;
+  presidioAttuale: PresidioAttuale | string;
+  barrieraLeva?: string;
+  tipoMossa?: string;
+  prossimaAzione?: string;
+  dataScadenzaAzione?: string;
+  completata?: boolean;
+  competitorNome?: string;
+  nextAction?: string;
+  actionDueDate?: string;
+  actionOwner?: string;
 }
 
 export interface Account {
   id: string;
   accountName: string;
+  piva?: string;
   kamOwner: string;
   clusterAteco: string;
+  panierType?: string;
   fatturatoAzienda: string;
+  fatturatoNum?: number;
   acvAttuale: number;
   potenzialeStimato: number;
   dataScadenzaContratto: string;
+  citta?: string;
+  dipendenti?: number;
   noteStrategiche?: string;
   needCenters: NeedCenterRow[];
 }

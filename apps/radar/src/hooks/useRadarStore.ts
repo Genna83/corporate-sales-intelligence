@@ -51,7 +51,7 @@ export function useRadarStore() {
   }, []);
 
   const updateNeedCenterField = useCallback(
-    (accountId: string, ncId: string, field: keyof NeedCenterRow, value: string) => {
+    (accountId: string, ncId: string, field: keyof NeedCenterRow, value: string | boolean) => {
       setAccounts((prev) => {
         let patchedRow: any = null;
         let patchedIdx = 0;

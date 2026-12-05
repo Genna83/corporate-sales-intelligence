@@ -28,6 +28,7 @@ interface HeaderProps {
 const TAB_TITLES: Record<TabId, string> = {
   executive: "Executive Radar",
   account: "Account & Matrice",
+  radar: "Radar & To-Do",
   salesia: "Salesia AI",
   battlecards: "Battlecards"
 };

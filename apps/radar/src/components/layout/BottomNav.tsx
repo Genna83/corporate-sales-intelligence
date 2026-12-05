@@ -1,17 +1,19 @@
 import React from "react";
-import { LayoutDashboard, Building2, Bot, Swords } from "lucide-react";
+import { LayoutDashboard, Building2, Crosshair, Bot, Swords } from "lucide-react";
 import { TabId } from "./Sidebar";
 
 interface BottomNavProps {
   activeTab: TabId;
   onSelectTab: (tab: TabId) => void;
   accountCount: number;
+  radarCount?: number;
 }
 
 export const BottomNav: React.FC<BottomNavProps> = ({
   activeTab,
   onSelectTab,
-  accountCount
+  accountCount,
+  radarCount
 }) => {
   const items: { id: TabId; label: string; icon: React.ReactNode; badge?: number }[] = [
     { id: "executive", label: "Dashboard", icon: <LayoutDashboard className="w-5 h-5" /> },
@@ -20,6 +22,12 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       label: "Account",
       icon: <Building2 className="w-5 h-5" />,
       badge: accountCount
+    },
+    {
+      id: "radar",
+      label: "Radar",
+      icon: <Crosshair className="w-5 h-5" />,
+      badge: radarCount
     },
     { id: "salesia", label: "Salesia AI", icon: <Bot className="w-5 h-5" /> },
     { id: "battlecards", label: "Battlecard", icon: <Swords className="w-5 h-5" /> }
@@ -30,7 +38,7 @@ export const BottomNav: React.FC<BottomNavProps> = ({
       aria-label="Navigazione principale mobile"
       className="bottom-nav lg:hidden fixed bottom-0 inset-x-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-[env(safe-area-inset-bottom)] no-print"
     >
-      <div className="grid grid-cols-4 h-16">
+      <div className="grid grid-cols-5 h-16">
         {items.map((item) => {
           const active = activeTab === item.id;
           return (
