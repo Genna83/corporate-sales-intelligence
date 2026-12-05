@@ -165,3 +165,62 @@ export interface SalesiaLlmConfig {
   model?: string;
   enabled: boolean;
 }
+
+export type ArchetypeId =
+  | "GIANT_UNDER_SIEGE"
+  | "SLEEPING_GIANT_EXPORT"
+  | "DISTRESSED_CREDIT_TARGET"
+  | "HIGH_GROWTH_INNOVATOR"
+  | "COMPETITOR_ENTRENCHED"
+  | "GREENFIELD_COMFORT_ZONE";
+
+export type ArchetypeBadgeColor =
+  | "danger"
+  | "warning"
+  | "purple"
+  | "emerald"
+  | "info"
+  | "slate";
+
+export interface ArchetypeResult {
+  id: ArchetypeId;
+  label: string;
+  badge: string;
+  badgeColor: ArchetypeBadgeColor;
+  confidence: number;
+  strategySummary: string;
+}
+
+export type SimilarityAxis =
+  | "relazionale"
+  | "finanziario"
+  | "strutturale"
+  | "qualitativo";
+
+export interface SimilarityDriver {
+  axis: SimilarityAxis;
+  scorePct: number;
+  label: string;
+  explanation: string;
+}
+
+export interface SimilarityMatch {
+  sourceAccountId: string;
+  targetAccountId: string;
+  targetAccountName: string;
+  rank: number;
+  similarityPct: number;
+  archetype: ArchetypeResult;
+  isSuccessModel: boolean;
+  drivers: string[];
+  topDrivers: SimilarityDriver[];
+  winningPlaybook: string | null;
+  axisScores?: Record<SimilarityAxis, number>;
+}
+
+export interface AccountSimilarityBundle {
+  archetype: ArchetypeResult;
+  matches: SimilarityMatch[];
+  computedAt?: string;
+}
+

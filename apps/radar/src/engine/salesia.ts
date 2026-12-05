@@ -13,6 +13,7 @@ import {
   daysToRenewal,
   hasAccountSponsor
 } from "./kpi";
+import { findSimilarAccounts } from "./similarity";
 
 const GENERIC_LEGAL_TOKENS = new Set([
   "spa",
@@ -725,6 +726,29 @@ async function callSalesiaEdgeFunction(
     }))
   }));
 
+  const selectedAcc = selectedAccountId
+    ? (accounts || []).find((a) => a.id === selectedAccountId) || null
+    : null;
+  let similarityContext = null;
+  if (selectedAcc) {
+    const simBundle = findSimilarAccounts(selectedAcc, accounts || [], 3);
+    similarityContext = {
+      accountId: selectedAcc.id,
+      accountName: selectedAcc.accountName,
+      archetype: simBundle.archetype,
+      topMatches: simBundle.matches.map((m) => ({
+        targetAccountId: m.targetAccountId,
+        targetAccountName: m.targetAccountName,
+        similarityPct: m.similarityPct,
+        isSuccessModel: m.isSuccessModel,
+        archetypeLabel: m.archetype?.label || null,
+        drivers: m.drivers,
+        topDrivers: m.topDrivers,
+        winningPlaybook: m.winningPlaybook
+      }))
+    };
+  }
+
   const recentHistory = Array.isArray(chatHistory) ? chatHistory.slice(-10) : [];
 
   const res = await fetch(SALESIA_EDGE_FUNCTION_URL, {
@@ -740,6 +764,7 @@ async function callSalesiaEdgeFunction(
       accounts: fullAccounts,
       battlecards: battlecards || {},
       selectedAccountId: selectedAccountId || null,
+      similarityContext,
       chatHistory: recentHistory
     })
   });

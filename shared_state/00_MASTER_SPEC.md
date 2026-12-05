@@ -84,6 +84,7 @@ L'obiettivo è trasformare la gestione commerciale da **reattiva e frammentata**
 | `shared_state/rules/kpi_formulas.md` | `done` | Formule deterministiche, rounding, edge-case e fallback per KPI, SoW, relScore e grafici |
 | `shared_state/rules/diagnosis_rules.md` | `done` | Albero decisionale prioritario `computeRowDiagnosis`, `generateStrategicAdvisorPoints` e validazioni |
 | `shared_state/rules/salesia_contract.md` | `done` | Contratto assistente Salesia AI (verbatim vs chat, estrazione campi, sync Supabase) |
+| `shared_state/rules/similarity_engine.md` | `done` | Specifica SSOT per Similarity & Archetype Engine (4 dimensioni, 6 archetipi, formula ibrida, explainability, architettura 2 livelli + schema Postgres) |
 | `shared_state/ui/ui_contract.md` | `done` | Contratto layout, Sidebar, Global Filter Bar, 4 Tab, Modale, Drawer Salesia, Toast e `@media print` |
 | `shared_state/qa_audit.py` | `done` | Script di verifica statica/strutturale di conformità SSOT su sorgenti e `dist/index.html` |
 | `shared_state/wbs/WBS_v1.0.json` | `done` | Grafo WBS v1.0 con dipendenze, owner e stati |

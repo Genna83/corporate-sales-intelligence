@@ -54,6 +54,13 @@ import {
   mapSalesiaInteractionToDb,
   fetchAllAccountsFromSupabase
 } from "../supabaseClient";
+import {
+  classifyArchetype,
+  buildPortfolioScalingStats,
+  extractAccountProfile,
+  computePairSimilarity,
+  findSimilarAccounts
+} from "../similarity";
 
 function makeRow(overrides: Record<string, any> = {}) {
   return {
@@ -807,4 +814,243 @@ describe("Real Watchlist & BusinessInfo Integration", () => {
     expect(subset.some((a) => a.id === mentioned.id)).toBe(true);
   });
 });
+
+// ============================================================================
+// 7. SIMILARITY & ARCHETYPE ENGINE (shared_state/rules/similarity_engine.md)
+// ============================================================================
+describe("Similarity & Archetype Engine", () => {
+  it("classifyArchetype assigns all 6 canonical archetypes in strict priority order", () => {
+    const refDate = "2026-06-01";
+
+    // 1. GIANT_UNDER_SIEGE
+    const giantUnderSiege = makeAccount({
+      id: "arch_1",
+      acvAttuale: 65000,
+      potenzialeStimato: 120000,
+      fatturatoNum: 150000000,
+      panierType: "Top 10 Revenue",
+      dataScadenzaContratto: "2026-09-01",
+      needCenters: NEED_CENTER_NAMES.map((name, idx) =>
+        makeRow({
+          id: `g_${idx}`,
+          name,
+          ancoraggio: "Solo L3 - Bloccati dal contatto",
+          presidioAttuale: idx === 0 ? "Proprietario - Avanzato" : "Scoperto"
+        })
+      )
+    });
+    const r1 = classifyArchetype(giantUnderSiege, refDate);
+    expect(r1.id).toBe("GIANT_UNDER_SIEGE");
+    expect(r1.badgeColor).toBe("danger");
+    expect(r1.confidence).toBeGreaterThanOrEqual(0.8);
+    expect(r1.strategySummary.length).toBeGreaterThan(10);
+
+    // 2. DISTRESSED_CREDIT_TARGET
+    const distressed = makeAccount({
+      id: "arch_2",
+      acvAttuale: 20000,
+      potenzialeStimato: 80000,
+      fatturatoNum: 40000000,
+      panierType: "Altro",
+      businessInfo: {
+        cgsScore: 38,
+        dscr: 0.95,
+        pfnEbitda: 5.2,
+        eventiNegativi: "Protesto registrato Q1"
+      }
+    });
+    const r2 = classifyArchetype(distressed, refDate);
+    expect(r2.id).toBe("DISTRESSED_CREDIT_TARGET");
+    expect(r2.badgeColor).toBe("warning");
+    expect(r2.confidence).toBe(0.95);
+
+    // 3. COMPETITOR_ENTRENCHED
+    const compEntrenched = makeAccount({
+      id: "arch_3",
+      acvAttuale: 15000,
+      potenzialeStimato: 100000,
+      fatturatoNum: 50000000,
+      panierType: "Altro",
+      businessInfo: { cgsScore: 72 },
+      needCenters: NEED_CENTER_NAMES.map((name, idx) =>
+        makeRow({
+          id: `c_${idx}`,
+          name,
+          presidioAttuale: idx < 2 ? "Competitor" : "Scoperto",
+          ancoraggio: "Vuoto - Inesplorato",
+          qualitaPivot: idx === 0 ? "Ostile / Sponsor Competitor" : "N/A"
+        })
+      )
+    });
+    const r3 = classifyArchetype(compEntrenched, refDate);
+    expect(r3.id).toBe("COMPETITOR_ENTRENCHED");
+    expect(r3.badgeColor).toBe("purple");
+    expect(r3.confidence).toBe(0.9);
+
+    // 4. SLEEPING_GIANT_EXPORT
+    const sleepingExport = makeAccount({
+      id: "arch_4",
+      acvAttuale: 10000,
+      potenzialeStimato: 150000,
+      fatturatoNum: 120000000,
+      panierType: "Sleeping Giant",
+      clusterAteco: "Manifattura Export",
+      businessInfo: { cgsScore: 78, mercatiEsteri: 6 }
+    });
+    const r4 = classifyArchetype(sleepingExport, refDate);
+    expect(r4.id).toBe("SLEEPING_GIANT_EXPORT");
+    expect(r4.badgeColor).toBe("emerald");
+
+    // 5. HIGH_GROWTH_INNOVATOR
+    const innovator = makeAccount({
+      id: "arch_5",
+      acvAttuale: 40000,
+      potenzialeStimato: 80000,
+      fatturatoNum: 45000000,
+      panierType: "Altro",
+      clusterAteco: "Servizi & Tech B2B",
+      businessInfo: {
+        cgsScore: 82,
+        trendFatturato: 14.5,
+        innovationScore: 78,
+        esgpScore: 72,
+        numCertificazioni: 3
+      }
+    });
+    const r5 = classifyArchetype(innovator, refDate);
+    expect(r5.id).toBe("HIGH_GROWTH_INNOVATOR");
+    expect(r5.badgeColor).toBe("info");
+    expect(r5.confidence).toBe(0.9);
+
+    // 6. GREENFIELD_COMFORT_ZONE (explicit & pure fallback)
+    const greenfield = makeAccount({
+      id: "arch_6",
+      acvAttuale: 10000,
+      potenzialeStimato: 100000,
+      fatturatoNum: 30000000,
+      panierType: "Altro",
+      clusterAteco: "Servizi & Tech B2B",
+      businessInfo: { cgsScore: 68, trendFatturato: 2 },
+      needCenters: NEED_CENTER_NAMES.map((name, idx) =>
+        makeRow({
+          id: `gf_${idx}`,
+          name,
+          ancoraggio: "Vuoto - Inesplorato",
+          presidioAttuale: "In-House / Excel"
+        })
+      )
+    });
+    const r6 = classifyArchetype(greenfield, refDate);
+    expect(r6.id).toBe("GREENFIELD_COMFORT_ZONE");
+    expect(r6.badgeColor).toBe("slate");
+    expect(r6.confidence).toBe(0.78);
+
+    const pureFallback = makeAccount({
+      id: "arch_6_fb",
+      acvAttuale: 45000,
+      potenzialeStimato: 90000,
+      fatturatoNum: 30000000,
+      panierType: "Altro",
+      clusterAteco: "Servizi & Tech B2B",
+      businessInfo: null
+    });
+    const r6Fallback = classifyArchetype(pureFallback, refDate);
+    expect(r6Fallback.id).toBe("GREENFIELD_COMFORT_ZONE");
+    expect(r6Fallback.confidence).toBe(0.65);
+  });
+
+  it("computePairSimilarity applies Success Story bonus (+10%) and generates winningPlaybook", () => {
+    const source = makeAccount({
+      id: "src_1",
+      accountName: "Source SpA",
+      needCenters: NEED_CENTER_NAMES.map((name, idx) =>
+        makeRow({
+          id: `s_${idx}`,
+          name,
+          ancoraggio: "Solo L3 - Bloccati dal contatto",
+          presidioAttuale: "Scoperto",
+          qualitaPivot: "N/A"
+        })
+      )
+    });
+    const targetSuccess = makeAccount({
+      id: "tgt_success",
+      accountName: "Target Winner SpA",
+      needCenters: NEED_CENTER_NAMES.map((name, idx) =>
+        makeRow({
+          id: `t_${idx}`,
+          name,
+          ancoraggio: idx === 0 ? "L1 Attivo (C-Level)" : "L2 Attivo (Decision Maker)",
+          presidioAttuale: "Proprietario - Avanzato",
+          qualitaPivot: idx === 0 ? "⭐ Sponsor / Pivot" : "Neutrale / Ricettivo",
+          barrieraLeva: "Integrazione ERP automatizzata",
+          prossimaAzione: "Presentare ROI Credit & Risk al CFO"
+        })
+      )
+    });
+    const targetNoSuccess = makeAccount({
+      id: "tgt_nosuccess",
+      accountName: "Target Standard SpA",
+      needCenters: NEED_CENTER_NAMES.map((name, idx) =>
+        makeRow({
+          id: `tn_${idx}`,
+          name,
+          ancoraggio: "Solo L3 - Inesplorato sopra",
+          presidioAttuale: "Scoperto",
+          qualitaPivot: "Neutrale / Ricettivo"
+        })
+      )
+    });
+
+    const stats = buildPortfolioScalingStats([source, targetSuccess, targetNoSuccess]);
+    const pSrc = extractAccountProfile(source, stats);
+    const pWin = extractAccountProfile(targetSuccess, stats);
+    const pStd = extractAccountProfile(targetNoSuccess, stats);
+
+    const mWin = computePairSimilarity(pSrc, pWin);
+    const mStd = computePairSimilarity(pSrc, pStd);
+
+    expect(mWin.isSuccessModel).toBe(true);
+    expect(mWin.winningPlaybook).toBeTruthy();
+    expect(mWin.winningPlaybook).toContain("Target Winner SpA");
+    expect(mWin.drivers.length).toBeGreaterThanOrEqual(1);
+    expect(mWin.drivers.length).toBeLessThanOrEqual(3);
+
+    expect(mStd.isSuccessModel).toBe(false);
+    expect(mStd.winningPlaybook).toBeNull();
+  });
+
+  it("findSimilarAccounts runs 1xN on 1,428 REAL_WATCHLIST_ACCOUNTS in < 50ms with full explainability", () => {
+    expect(REAL_WATCHLIST_ACCOUNTS.length).toBe(1428);
+
+    const source = REAL_WATCHLIST_ACCOUNTS[0];
+    // Warm up portfolio index once, then measure live delta 1xN latency
+    findSimilarAccounts(REAL_WATCHLIST_ACCOUNTS[1], REAL_WATCHLIST_ACCOUNTS, 5);
+
+    const t0 = performance.now();
+    const bundle = findSimilarAccounts(source, REAL_WATCHLIST_ACCOUNTS, 5);
+    const elapsedMs = performance.now() - t0;
+
+    expect(elapsedMs).toBeLessThan(50);
+    expect(bundle.archetype).toBeDefined();
+    expect(bundle.archetype.id).toBeTruthy();
+    expect(bundle.matches.length).toBe(5);
+
+    for (const match of bundle.matches) {
+      expect(match.targetAccountId).not.toBe(source.id);
+      expect(match.similarityPct).toBeGreaterThanOrEqual(0);
+      expect(match.similarityPct).toBeLessThanOrEqual(100);
+      expect(match.drivers.length).toBeGreaterThanOrEqual(1);
+      expect(match.drivers.length).toBeLessThanOrEqual(3);
+      expect(match.topDrivers.length).toBeGreaterThanOrEqual(1);
+      if (match.isSuccessModel) {
+        expect(typeof match.winningPlaybook).toBe("string");
+        expect((match.winningPlaybook || "").length).toBeGreaterThan(0);
+      } else {
+        expect(match.winningPlaybook).toBeNull();
+      }
+    }
+  });
+});
+
 

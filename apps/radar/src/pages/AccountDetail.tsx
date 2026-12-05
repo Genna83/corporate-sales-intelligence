@@ -11,9 +11,13 @@ import {
   TrendingUp,
   BarChart3,
   Building2,
-  Phone
+  Phone,
+  Sparkles,
+  Users,
+  Award,
+  ArrowUpRight
 } from "lucide-react";
-import { Account, NeedCenterRow } from "../types/domain";
+import { Account, ArchetypeBadgeColor, NeedCenterRow, SimilarityAxis } from "../types/domain";
 import {
   PRESIDIO_ATTUALE,
   ANCORAGGI,
@@ -26,6 +30,7 @@ import {
   generateStrategicAdvisorPoints,
   isMissingRefusalDetail
 } from "../engine/diagnosis";
+import { findSimilarAccounts } from "../engine/similarity";
 
 interface AccountDetailProps {
   accounts: Account[];
@@ -48,6 +53,22 @@ const DIAG_BADGE_CLASSES: Record<string, string> = {
   warning: "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60",
   purple: "bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60",
   slate: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+};
+
+const ARCHETYPE_BADGE_CLASSES: Record<ArchetypeBadgeColor, string> = {
+  danger: "bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60",
+  warning: "bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60",
+  purple: "bg-purple-100 text-purple-700 dark:bg-purple-950/70 dark:text-purple-300 border border-purple-200 dark:border-purple-800/60",
+  emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60",
+  info: "bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300 border border-sky-200 dark:border-sky-800/60",
+  slate: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 border border-slate-200 dark:border-slate-700"
+};
+
+const AXIS_WEIGHT_LABELS: Record<SimilarityAxis, string> = {
+  relazionale: "Relazionale (35%)",
+  finanziario: "Finanziario (25%)",
+  strutturale: "Strutturale (20%)",
+  qualitativo: "Qualitativo (20%)"
 };
 
 const MAX_VISIBLE_ACCOUNTS = 80;
@@ -117,6 +138,11 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
     }
     return slice;
   }, [localFilteredAccounts, account]);
+
+  const similarityBundle = useMemo(
+    () => (account ? findSimilarAccounts(account, accounts, 4) : null),
+    [account, accounts]
+  );
 
   if (!account) {
     return (
@@ -650,6 +676,128 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
             ))}
           </ul>
         </div>
+
+        {/* Archetipo Strategico & Account Gemelli */}
+        {similarityBundle && (
+          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5 shadow-sm space-y-4">
+            {/* Card Archetipo Strategico */}
+            <div className="p-3.5 sm:p-4 rounded-xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Sparkles className="w-4 h-4 text-indigo-600 dark:text-indigo-400 shrink-0" />
+                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                    Archetipo Strategico
+                  </h3>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                      ARCHETYPE_BADGE_CLASSES[similarityBundle.archetype.badgeColor] ||
+                      ARCHETYPE_BADGE_CLASSES.slate
+                    }`}
+                  >
+                    {similarityBundle.archetype.label}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[11px] font-mono-num font-semibold bg-slate-200/70 dark:bg-slate-800 text-slate-700 dark:text-slate-300">
+                    Confidence {Math.round(similarityBundle.archetype.confidence)}%
+                  </span>
+                </div>
+              </div>
+              <p className="text-xs leading-relaxed text-slate-700 dark:text-slate-300">
+                {similarityBundle.archetype.strategySummary}
+              </p>
+            </div>
+
+            {/* Lista Account Gemelli ("Perché è simile") */}
+            <div className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Users className="w-4 h-4 text-sky-600 dark:text-sky-400 shrink-0" />
+                  <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white">
+                    Account Gemelli — Perché è simile (Top {similarityBundle.matches.length})
+                  </h4>
+                </div>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400 hidden sm:inline">
+                  Calcolo live su {accounts.length.toLocaleString("it-IT")} account
+                </span>
+              </div>
+
+              {similarityBundle.matches.length === 0 ? (
+                <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-950/50 text-xs text-slate-500 dark:text-slate-400">
+                  Nessun account gemello disponibile nel portafoglio corrente.
+                </div>
+              ) : (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {similarityBundle.matches.map((match) => (
+                    <div
+                      key={match.targetAccountId}
+                      className="p-3.5 rounded-xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-800 flex flex-col justify-between gap-2.5"
+                    >
+                      <div className="space-y-2">
+                        <div className="flex items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onSelectAccount(match.targetAccountId)}
+                            className="group text-left inline-flex items-center gap-1 text-xs sm:text-sm font-bold text-sky-700 dark:text-sky-400 hover:text-sky-800 dark:hover:text-sky-300 hover:underline min-w-0"
+                          >
+                            <span className="truncate">{match.targetAccountName}</span>
+                            <ArrowUpRight className="w-3.5 h-3.5 shrink-0 opacity-70 group-hover:opacity-100" />
+                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <span className="px-2 py-0.5 rounded-full text-[11px] font-mono-num font-bold bg-sky-100 text-sky-800 dark:bg-sky-950/70 dark:text-sky-300 border border-sky-200 dark:border-sky-800/60">
+                              {Math.round(match.similarityPct)}%
+                            </span>
+                            {match.isSuccessModel && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/60">
+                                <Award className="w-3 h-3 shrink-0" />
+                                Modello L1/L2
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Driver esplicativi */}
+                        <div className="space-y-1.5">
+                          {match.topDrivers && match.topDrivers.length > 0
+                            ? match.topDrivers.map((drv, idx) => (
+                                <div
+                                  key={`${match.targetAccountId}-drv-${idx}`}
+                                  className="text-[11px] leading-snug text-slate-700 dark:text-slate-300 flex flex-col gap-0.5"
+                                >
+                                  <div className="flex items-center gap-1.5">
+                                    <span className="px-1.5 py-0.5 rounded bg-slate-200/80 dark:bg-slate-800 text-[10px] font-semibold text-slate-700 dark:text-slate-300">
+                                      {AXIS_WEIGHT_LABELS[drv.axis] || drv.label} · {Math.round(drv.scorePct)}%
+                                    </span>
+                                  </div>
+                                  <span className="text-slate-600 dark:text-slate-300">
+                                    {drv.explanation}
+                                  </span>
+                                </div>
+                              ))
+                            : match.drivers.map((drvText, idx) => (
+                                <div
+                                  key={`${match.targetAccountId}-d-${idx}`}
+                                  className="text-[11px] leading-snug text-slate-600 dark:text-slate-300"
+                                >
+                                  • {drvText}
+                                </div>
+                              ))}
+                        </div>
+                      </div>
+
+                      {match.winningPlaybook && (
+                        <div className="p-2 rounded-lg bg-emerald-50/90 dark:bg-emerald-950/40 border border-emerald-200/80 dark:border-emerald-800/60 text-[11px] leading-snug text-emerald-900 dark:text-emerald-200">
+                          <strong className="font-semibold">Playbook replicabile:</strong>{" "}
+                          {match.winningPlaybook}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
 
         {/* Matrice 6 Centri di Bisogno */}
         <div className="print-card bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden shadow-sm">

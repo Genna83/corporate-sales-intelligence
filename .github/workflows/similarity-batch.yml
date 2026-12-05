@@ -1,0 +1,42 @@
+name: Nightly Similarity & Archetype Batch
+
+on:
+  schedule:
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compute-similarity:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+          cache-dependency-path: apps/radar/package-lock.json
+
+      - name: Install dependencies
+        working-directory: apps/radar
+        run: npm ci
+
+      - name: Run similarity batch (1,428+ accounts)
+        run: node scripts/compute_similarity_batch.mjs
+
+      - name: Commit updated similarity cache if changed
+        run: |
+          if [ -n "$(git status --porcelain apps/radar/public/similarityCache.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "github-actions[bot]@users.noreply.github.com"
+            git add apps/radar/public/similarityCache.json
+            git commit -m "chore(similarity): nightly batch update of archetypes & matches"
+            git push
+          else
+            echo "No changes in similarityCache.json"
+          fi

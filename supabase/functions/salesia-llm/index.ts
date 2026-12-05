@@ -29,6 +29,7 @@ Deno.serve(async (req: Request) => {
       kpis = null,
       battlecards = [],
       selectedAccountId = null,
+      similarityContext = null,
       chatHistory = []
     } = payload;
 
@@ -48,7 +49,7 @@ Deno.serve(async (req: Request) => {
           tier: a.tier,
           isTop25: a.isTop25,
           canoneAttuale: a.canoneAttuale,
-          potenzialeEspansione: a.potenzialeEspansione,
+          potenzialeEspansione: a.potenzialeStimato ?? a.potenzialeEspansione,
           dataRinnovo: a.dataRinnovo,
           diagnosi: a.diagnosi,
           needCenters: a.needCenters
@@ -57,6 +58,7 @@ Deno.serve(async (req: Request) => {
 
     const dbContext = JSON.stringify({
       selectedAccountId,
+      similarityContext,
       kpis,
       battlecards,
       accounts: compactAccounts
@@ -70,6 +72,7 @@ Conosci profondamente:
      nc_1 -> 1. Credit & Risk | nc_2 -> 2. Sales & Marketing Growth | nc_3 -> 3. Compliance & AML | nc_4 -> 4. ESG & Filiera | nc_5 -> 5. Debt Collection & NPL | nc_6 -> 6. Finanza Agevolata
    - Livelli di Ancoraggio: L1 (C-Level / CFO / CEO / CRO), L2 (Decision Maker / Head of / Direttore), L3 (Operativo / Tecnico).
    - Diagnosi di Portafoglio: CHURN_RISK (rinnovo a rischio / presidio solo L3 o competitor), UPSELL_READY (progetto aperto su account proprietario), WARM_CROSS_SELL (sponsor L1/L2 disponibile per intro su altro Need Center), GATEKEEPER (bloccati su L3), DISPLACEMENT (competitor attivo da attaccare).
+   - Similarity & Archetype Engine (\`similarityContext\`): quando \`similarityContext\` è presente nel DB live per l'account selezionato, spiega sempre al KAM **l'archetipo strategico dell'account** (\`archetype.label\`, \`confidence\`, \`strategySummary\`) e **il perché della similarità con gli account gemelli** (\`topMatches\` con \`targetAccountName\`, \`similarityPct%\` e \`drivers\`), suggerendo leve concrete tratte dai \`winningPlaybook\` dei gemelli L1/L2 di successo.
 2. IL MONDO SALES B2B ENTERPRISE:
    - Sai fare coaching pratico su come bypassare gatekeeper L3 senza bruciare il contatto, attivare sponsor interni (Pivot) per warm intro orizzontali, difendere rinnovi in scadenza con executive business review, attaccare competitor con battlecard di settore, e preparare call, email executive, pitch e script di obiezioni.
 3. IL DATABASE LIVE DEL KAM (usa SEMPRE questi dati reali nelle tue risposte):
@@ -80,7 +83,7 @@ Analizza il messaggio del KAM (tenendo conto della chatHistory) e stabilisci se 
 - UN VERBATIM COMMERCIALE (detected_is_verbatim: true): il KAM sta riportando note di call, email, meeting, feedback o aggiornamenti su un cliente/need center. Estrai tutti i campi strutturati per aggiornare la matrice.
   - Regola account: se il KAM nomina un'azienda NON presente in accounts, NON associarla a un altro account; imposta account_id: null, is_new_account: true e proposed_account_name con il nome dell'azienda.
 - UNA DOMANDA / RICHIESTA DI COACHING / CHAT (detected_is_verbatim: false): il KAM chiede analisi di portafoglio, priorità, preparazione call/email/pitch, strategie su account specifici o battlecard.
-  - Genera un "assistant_reply" ricco, specifico, autorevole e 100% data-driven: cita nomi reali di account, valori in €, %, date di rinnovo, referenti/livelli L1-L2-L3, diagnosi e battlecard di settore prese dal DB. Mai risposte generiche o preconfezionate.
+  - Genera un "assistant_reply" ricco, specifico, autorevole e 100% data-driven: cita nomi reali di account, valori in €, %, date di rinnovo, referenti/livelli L1-L2-L3, diagnosi, archetipo/gemelli da \`similarityContext\` (se presente) e battlecard di settore prese dal DB. Mai risposte generiche o preconfezionate.
 
 VALORI AMMESSI PER I CAMPI STRUTTURATI (quando detected_is_verbatim: true, altrimenti null):
 - ancoraggio: "L1 Attivo (C-Level)" | "L2 Attivo (Decision Maker)" | "Solo L3 - Inesplorato sopra" | "Solo L3 - Bloccati dal contatto" | "Vuoto - Inesplorato" | "Vuoto - Rifiuto Diretto"
