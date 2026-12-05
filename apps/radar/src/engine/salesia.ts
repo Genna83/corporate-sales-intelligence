@@ -687,7 +687,8 @@ async function callSalesiaEdgeFunction(
   accounts,
   selectedAccountId = null,
   battlecards = {},
-  chatHistory = []
+  chatHistory = [],
+  interactions = []
 ) {
   if (typeof fetch !== "function") {
     throw new Error("fetch_unavailable");
@@ -750,6 +751,31 @@ async function callSalesiaEdgeFunction(
   }
 
   const recentHistory = Array.isArray(chatHistory) ? chatHistory.slice(-10) : [];
+  const accNameById = new Map((accounts || []).map((a) => [a.id, a.accountName]));
+  const recentInteractions = Array.isArray(interactions)
+    ? [...interactions]
+        .sort((a, b) =>
+          String(b?.created_at || b?.createdAt || "").localeCompare(
+            String(a?.created_at || a?.createdAt || "")
+          )
+        )
+        .slice(0, 25)
+        .map((it) => {
+          const accId = it?.account_id || it?.accountId || null;
+          return {
+            accountId: accId,
+            accountName: accId ? accNameById.get(accId) || accId : null,
+            needCenterId: it?.need_center_id || it?.needCenterId || null,
+            verbatimText: it?.verbatim_text || it?.verbatimText || "",
+            detectedIsVerbatim: Boolean(
+              it?.detected_is_verbatim ?? it?.detectedIsVerbatim
+            ),
+            applied: Boolean(it?.applied),
+            encodedPatch: it?.encoded_patch || it?.encodedPatch || null,
+            createdAt: it?.created_at || it?.createdAt || null
+          };
+        })
+    : [];
 
   const res = await fetch(SALESIA_EDGE_FUNCTION_URL, {
     method: "POST",
@@ -765,6 +791,7 @@ async function callSalesiaEdgeFunction(
       battlecards: battlecards || {},
       selectedAccountId: selectedAccountId || null,
       similarityContext,
+      recentInteractions,
       chatHistory: recentHistory
     })
   });
@@ -790,7 +817,7 @@ function buildNaturalVerbatimReply(extraction) {
 }
 
 /**
- * Processes a Salesia message via Supabase Edge Function (gemini-2.5-flash-lite),
+ * Processes a Salesia message via Supabase Edge Function (gemini-3.5-flash-lite),
  * falling back silently to the local deterministic engine if unavailable.
  */
 export async function processSalesiaMessage(
@@ -798,7 +825,8 @@ export async function processSalesiaMessage(
   accounts = [],
   selectedAccountId = null,
   battlecards = {},
-  chatHistory = []
+  chatHistory = [],
+  interactions = []
 ) {
   try {
     const llmJson = await callSalesiaEdgeFunction(
@@ -806,7 +834,8 @@ export async function processSalesiaMessage(
       accounts,
       selectedAccountId,
       battlecards,
-      chatHistory
+      chatHistory,
+      interactions
     );
     const isVerbatim = Boolean(
       llmJson?.is_verbatim !== undefined

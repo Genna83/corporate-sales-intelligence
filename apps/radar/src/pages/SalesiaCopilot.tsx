@@ -23,6 +23,7 @@ import {
 interface SalesiaCopilotProps {
   accounts: Account[];
   selectedAccountId: string;
+  interactions?: any[];
   initialPrompt?: string | null;
   onConsumeInitialPrompt?: () => void;
   onLogInteraction?: (item: any) => void;
@@ -130,6 +131,7 @@ const FormattedMessage: React.FC<{ text: string }> = ({ text }) => {
 export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   accounts,
   selectedAccountId,
+  interactions = [],
   initialPrompt,
   onConsumeInitialPrompt,
   onLogInteraction,
@@ -313,7 +315,8 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
         accounts,
         selectedAccountId,
         BATTLECARDS,
-        chatHistory
+        chatHistory,
+        interactions
       );
       const replyText =
         typeof res === "string"

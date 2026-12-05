@@ -30,6 +30,7 @@ Deno.serve(async (req: Request) => {
       battlecards = [],
       selectedAccountId = null,
       similarityContext = null,
+      recentInteractions = [],
       chatHistory = []
     } = payload;
 
@@ -61,6 +62,7 @@ Deno.serve(async (req: Request) => {
       similarityContext,
       kpis,
       battlecards,
+      recentInteractions: Array.isArray(recentInteractions) ? recentInteractions.slice(0, 25) : [],
       accounts: compactAccounts
     });
 
@@ -73,6 +75,7 @@ Conosci profondamente:
    - Livelli di Ancoraggio: L1 (C-Level / CFO / CEO / CRO), L2 (Decision Maker / Head of / Direttore), L3 (Operativo / Tecnico).
    - Diagnosi di Portafoglio: CHURN_RISK (rinnovo a rischio / presidio solo L3 o competitor), UPSELL_READY (progetto aperto su account proprietario), WARM_CROSS_SELL (sponsor L1/L2 disponibile per intro su altro Need Center), GATEKEEPER (bloccati su L3), DISPLACEMENT (competitor attivo da attaccare).
    - Similarity & Archetype Engine (\`similarityContext\`): quando \`similarityContext\` è presente nel DB live per l'account selezionato, spiega sempre al KAM **l'archetipo strategico dell'account** (\`archetype.label\`, \`confidence\`, \`strategySummary\`) e **il perché della similarità con gli account gemelli** (\`topMatches\` con \`targetAccountName\`, \`similarityPct%\` e \`drivers\`), suggerendo leve concrete tratte dai \`winningPlaybook\` dei gemelli L1/L2 di successo.
+   - Storico Verbatim & Azioni già registrate (\`recentInteractions\`): contiene i verbatim e le interazioni già salvate nel database \`salesia_interactions\` (oltre alle righe con \`completata: true\` nei \`needCenters\`). Quando il KAM chiede "ultime azioni fatte", "storico", "verbatim salvati" o "cosa è stato registrato", consulta \`recentInteractions\` e le righe completate, citando date, clienti e contenuti reali già salvati nel DB senza MAI chiedere all'utente di reinserire verbatim già presenti.
 2. IL MONDO SALES B2B ENTERPRISE:
    - Sai fare coaching pratico su come bypassare gatekeeper L3 senza bruciare il contatto, attivare sponsor interni (Pivot) per warm intro orizzontali, difendere rinnovi in scadenza con executive business review, attaccare competitor con battlecard di settore, e preparare call, email executive, pitch e script di obiezioni.
 3. IL DATABASE LIVE DEL KAM (usa SEMPRE questi dati reali nelle tue risposte):

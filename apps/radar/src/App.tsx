@@ -200,6 +200,7 @@ export const App: React.FC = () => {
             <SalesiaCopilot
               accounts={filteredAccounts}
               selectedAccountId={selectedAccountId}
+              interactions={interactions}
               initialPrompt={salesiaInitialPrompt}
               onConsumeInitialPrompt={() => setSalesiaInitialPrompt(null)}
               onLogInteraction={addLocalInteraction}
