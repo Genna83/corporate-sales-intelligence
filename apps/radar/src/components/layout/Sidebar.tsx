@@ -1,7 +1,7 @@
 import React from "react";
 import { LayoutDashboard, Building2, Crosshair, Bot, Swords, Plus, X } from "lucide-react";
 import { Account } from "../../types/domain";
-import { computeSidebarCounts } from "../../engine/kpi";
+import { computeSidebarCounts, computeTodoList } from "../../engine/kpi";
 
 export type TabId = "executive" | "account" | "radar" | "salesia" | "battlecards";
 
@@ -27,7 +27,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onCloseMobile
 }) => {
   const sidebarCounts = computeSidebarCounts(allAccounts ?? accounts, accounts);
-  const radarOpenCount = sidebarCounts.tab4OpenTodoCount;
+  const radarOpenCount = computeTodoList(accounts).filter(
+    (t: any) => !t.completata && Boolean(t.prossimaAzione && t.prossimaAzione.trim())
+  ).length;
 
   const navItems: { id: TabId; label: string; icon: React.ReactNode }[] = [
     { id: "executive", label: "Executive Radar", icon: <LayoutDashboard className="w-4 h-4" /> },

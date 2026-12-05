@@ -74,6 +74,59 @@ const SUGGESTED_PROMPTS = [
   "Opportunità warm cross-sell"
 ];
 
+function renderInlineMarkdown(text: string): React.ReactNode[] {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g);
+  return parts.map((part, idx) => {
+    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
+      return (
+        <strong key={idx} className="font-semibold text-slate-900 dark:text-white">
+          {part.slice(2, -2)}
+        </strong>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
+const FormattedMessage: React.FC<{ text: string }> = ({ text }) => {
+  const lines = text.split("\n");
+  return (
+    <div className="space-y-1">
+      {lines.map((rawLine, idx) => {
+        const line = rawLine.trimEnd();
+        if (!line.trim()) {
+          return <div key={idx} className="h-1" />;
+        }
+        const headingMatch = line.match(/^#{2,3}\s+(.*)$/);
+        if (headingMatch) {
+          return (
+            <h4
+              key={idx}
+              className="font-bold text-slate-900 dark:text-white pt-1.5 first:pt-0 text-xs sm:text-[13px]"
+            >
+              {renderInlineMarkdown(headingMatch[1])}
+            </h4>
+          );
+        }
+        const bulletMatch = line.match(/^\s*[-*]\s+(.*)$/);
+        if (bulletMatch) {
+          return (
+            <div key={idx} className="flex items-start gap-1.5 pl-1 leading-relaxed">
+              <span className="text-sky-600 dark:text-sky-400 font-bold shrink-0">•</span>
+              <span>{renderInlineMarkdown(bulletMatch[1])}</span>
+            </div>
+          );
+        }
+        return (
+          <p key={idx} className="leading-relaxed">
+            {renderInlineMarkdown(line)}
+          </p>
+        );
+      })}
+    </div>
+  );
+};
+
 export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   accounts,
   selectedAccountId,
@@ -373,7 +426,7 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   };
 
   return (
-    <div className="flex flex-col h-[calc(100dvh-10.25rem)] lg:h-[calc(100vh-8.5rem)] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
+    <div className="flex flex-col h-[calc(100dvh-12rem)] max-h-[calc(100dvh-12rem)] lg:h-[calc(100vh-8.5rem)] lg:max-h-none bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden">
       {/* Header */}
       <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2.5 shrink-0">
         <div className="w-8 h-8 rounded-lg bg-sky-100 dark:bg-sky-950/70 text-sky-600 dark:text-sky-400 flex items-center justify-center shrink-0">
@@ -402,13 +455,13 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
               className={`flex flex-col ${m.role === "user" ? "items-end" : "items-start"}`}
             >
               <div
-                className={`max-w-[88%] sm:max-w-2xl rounded-2xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-[13px] whitespace-pre-wrap leading-relaxed ${
+                className={`max-w-[88%] sm:max-w-2xl rounded-2xl px-3.5 sm:px-4 py-2.5 sm:py-3 text-xs sm:text-[13px] leading-relaxed ${
                   m.role === "user"
-                    ? "bg-sky-600 text-white rounded-br-sm"
+                    ? "bg-sky-600 text-white rounded-br-sm whitespace-pre-wrap"
                     : "bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 rounded-bl-sm"
                 }`}
               >
-                {m.text}
+                {m.role === "assistant" ? <FormattedMessage text={m.text} /> : m.text}
               </div>
 
               {ext && (

@@ -619,6 +619,8 @@ describe("Supabase Mappers", () => {
 
     const acc = DEMO_ACCOUNTS[0];
     const dbAcc = mapAccountToDb(acc);
+    expect(dbAcc.acv_cerved_attuale).toBe(acc.acvAttuale);
+    expect(dbAcc.potenziale_stimato_cerved).toBe(acc.potenzialeStimato);
     const dbNcs = acc.needCenters.map((nc, idx) => mapNeedCenterToDb(nc, acc.id, idx));
 
     expect(dbNcs.map((n) => n.position)).toEqual([1, 2, 3, 4, 5, 6]);
@@ -628,6 +630,8 @@ describe("Supabase Mappers", () => {
     const roundTripAcc = mapDbToAccount(dbAcc, [...dbNcs].reverse());
     expect(roundTripAcc.id).toBe(acc.id);
     expect(roundTripAcc.accountName).toBe(acc.accountName);
+    expect(roundTripAcc.acvAttuale).toBe(acc.acvAttuale);
+    expect(roundTripAcc.potenzialeStimato).toBe(acc.potenzialeStimato);
     expect(roundTripAcc.needCenters.length).toBe(6);
     expect(roundTripAcc.needCenters.map((n) => n.name)).toEqual(acc.needCenters.map((n) => n.name));
 

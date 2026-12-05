@@ -10,7 +10,7 @@ import { AccountDetail } from "./pages/AccountDetail";
 import { OpportunityRadar } from "./pages/OpportunityRadar";
 import { SalesiaCopilot } from "./pages/SalesiaCopilot";
 import { BattlecardsView } from "./pages/BattlecardsView";
-import { computeSidebarCounts } from "./engine/kpi";
+import { computeTodoList } from "./engine/kpi";
 import { AccountModal } from "./components/modals/AccountModal";
 import { ToastContainer, ToastItem } from "./components/common/ToastContainer";
 
@@ -71,8 +71,11 @@ export const App: React.FC = () => {
   }, [accounts, kamFilter, searchQuery]);
 
   const radarOpenCount = useMemo(
-    () => computeSidebarCounts(accounts, filteredAccounts).tab4OpenTodoCount,
-    [accounts, filteredAccounts]
+    () =>
+      computeTodoList(filteredAccounts).filter(
+        (t: any) => !t.completata && Boolean(t.prossimaAzione && t.prossimaAzione.trim())
+      ).length,
+    [filteredAccounts]
   );
 
   const handleSelectAccount = (id: string) => {

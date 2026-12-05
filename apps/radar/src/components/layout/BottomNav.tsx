@@ -55,11 +55,11 @@ export const BottomNav: React.FC<BottomNavProps> = ({
               {active && (
                 <span className="absolute top-0 inset-x-4 h-0.5 rounded-full bg-sky-600 dark:bg-sky-400" />
               )}
-              <span className="relative">
+              <span className="relative inline-flex items-center justify-center">
                 {item.icon}
                 {item.badge !== undefined && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-sky-600 text-white text-[10px] font-mono-num font-bold flex items-center justify-center leading-none">
-                    {item.badge}
+                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-sky-600 text-white text-[9px] font-mono-num font-bold flex items-center justify-center leading-none pointer-events-none">
+                    {item.badge > 99 ? "99+" : item.badge}
                   </span>
                 )}
               </span>

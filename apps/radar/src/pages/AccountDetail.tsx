@@ -458,6 +458,9 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
                     Economico-Finanziari
                   </div>
                   <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] uppercase text-slate-400 font-semibold">
+                      Fatturato
+                    </span>
                     <span className="font-mono-num font-bold text-slate-900 dark:text-white">
                       {account.fatturatoAzienda}
                     </span>

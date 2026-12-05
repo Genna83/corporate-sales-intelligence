@@ -16,15 +16,28 @@ interface BubbleMatrixProps {
 }
 
 export const BubbleMatrix: React.FC<BubbleMatrixProps> = ({ points, onSelectAccount }) => {
-  const maxY = Math.max(100000, ...points.map((p) => p.y));
-  const maxR = Math.max(100000, ...points.map((p) => p.r));
+  const sortedPoints = [...points].sort(
+    (a, b) => Math.max(b.y, b.r) - Math.max(a.y, a.r)
+  );
+  const isTruncated = sortedPoints.length > 60;
+  const visiblePoints = isTruncated ? sortedPoints.slice(0, 60) : sortedPoints;
+
+  const maxY = Math.max(100000, ...visiblePoints.map((p) => p.y));
+  const maxR = Math.max(100000, ...visiblePoints.map((p) => p.r));
 
   return (
     <div className="chart-card min-w-0 overflow-hidden bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 sm:p-4 shadow-sm">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-3">
-        <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-          Matrice Relazione vs ACV <span className="font-normal text-slate-500 dark:text-slate-400">(dim. = Potenziale)</span>
-        </h3>
+        <div>
+          <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+            Matrice Relazione vs ACV <span className="font-normal text-slate-500 dark:text-slate-400">(dim. = Potenziale)</span>
+          </h3>
+          {isTruncated && (
+            <p className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+              Top 60 per ACV/Potenziale su {points.length.toLocaleString("it-IT")} — usa la ricerca per filtrare
+            </p>
+          )}
+        </div>
         <div className="flex items-center gap-3 text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
           <span className="inline-flex items-center gap-1">
             <span className="w-2.5 h-2.5 rounded-full bg-sky-500" /> Sano
@@ -47,7 +60,7 @@ export const BubbleMatrix: React.FC<BubbleMatrixProps> = ({ points, onSelectAcco
             Score Relazione (0 → 100%)
           </text>
 
-          {points.map((pt) => {
+          {visiblePoints.map((pt, idx) => {
             const cx = 45 + (Math.min(100, Math.max(0, pt.x)) / 100) * 325;
             const cy = 185 - (Math.min(maxY, Math.max(0, pt.y)) / maxY) * 155;
             const radius = 6 + (Math.min(maxR, Math.max(0, pt.r)) / maxR) * 16;
@@ -71,14 +84,16 @@ export const BubbleMatrix: React.FC<BubbleMatrixProps> = ({ points, onSelectAcco
                 >
                   <title>{`${pt.label}\nACV: ${formatCurrency(pt.y)}\nPotenziale: ${formatCurrency(pt.r)}\nRelazione: ${pt.x}%`}</title>
                 </circle>
-                <text
-                  x={cx}
-                  y={cy - radius - 3}
-                  textAnchor="middle"
-                  className="fill-slate-600 dark:fill-slate-300 text-[8px] font-medium pointer-events-none"
-                >
-                  {pt.label.split(" ")[0]}
-                </text>
+                {idx < 6 && (
+                  <text
+                    x={cx}
+                    y={cy - radius - 3}
+                    textAnchor="middle"
+                    className="fill-slate-600 dark:fill-slate-300 text-[8px] font-medium pointer-events-none"
+                  >
+                    {pt.label.split(" ")[0]}
+                  </text>
+                )}
               </g>
             );
           })}
