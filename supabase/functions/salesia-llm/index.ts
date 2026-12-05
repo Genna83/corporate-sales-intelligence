@@ -1,27 +1,87 @@
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 
-const corsHeaders = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS"
-};
+const ALLOWED_ORIGINS = new Set([
+  "https://genna83.github.io",
+  "http://localhost:5173",
+  "http://localhost:4173",
+  "http://127.0.0.1:5173"
+]);
+
+function getCorsHeaders(req: Request): Record<string, string> {
+  const origin = req.headers.get("origin") || "";
+  const allowOrigin = ALLOWED_ORIGINS.has(origin) ? origin : "https://genna83.github.io";
+  return {
+    "Access-Control-Allow-Origin": allowOrigin,
+    "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Vary": "Origin"
+  };
+}
 
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
 
 Deno.serve(async (req: Request) => {
+  const corsHeaders = getCorsHeaders(req);
+
   if (req.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
   }
 
   try {
+    // 1. Mandatory JWT + admin role verification
+    const authHeader = req.headers.get("authorization") || "";
+    const jwtMatch = authHeader.match(/^Bearer\s+(.+)$/i);
+    const jwt = jwtMatch?.[1]?.trim();
+
+    if (!jwt) {
+      return new Response(
+        JSON.stringify({ error: "unauthorized" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const supabaseUrl = Deno.env.get("SUPABASE_URL");
+    if (!supabaseUrl) {
+      console.error("salesia-llm: missing SUPABASE_URL");
+      return new Response(
+        JSON.stringify({ error: "ai_service_error", fallback: true }),
+        { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const authRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
+      headers: {
+        Authorization: `Bearer ${jwt}`,
+        apikey: Deno.env.get("SUPABASE_ANON_KEY") || req.headers.get("apikey") || ""
+      }
+    });
+
+    if (!authRes.ok) {
+      return new Response(
+        JSON.stringify({ error: "unauthorized" }),
+        { status: 401, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    const user = await authRes.json();
+    if (user?.app_metadata?.role !== "admin") {
+      return new Response(
+        JSON.stringify({ error: "forbidden" }),
+        { status: 403, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
+    // 2. API Key check
     const apiKey = Deno.env.get("GEMINI_API_KEY");
     if (!apiKey) {
+      console.error("salesia-llm: missing GEMINI_API_KEY");
       return new Response(
-        JSON.stringify({ error: "missing_gemini_api_key", fallback: true }),
+        JSON.stringify({ error: "ai_service_error", fallback: true }),
         { status: 503, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
 
+    // 3. Input validation & bounds
     const payload = await req.json();
     const {
       message,
@@ -34,7 +94,7 @@ Deno.serve(async (req: Request) => {
       chatHistory = []
     } = payload;
 
-    if (!message || typeof message !== "string") {
+    if (!message || typeof message !== "string" || message.length > 4000) {
       return new Response(
         JSON.stringify({ error: "invalid_message" }),
         { status: 400, headers: { ...corsHeaders, "Content-Type": "application/json" } }
@@ -42,7 +102,7 @@ Deno.serve(async (req: Request) => {
     }
 
     const compactAccounts = Array.isArray(accounts)
-      ? accounts.map((a: Record<string, unknown>) => ({
+      ? accounts.slice(0, 25).map((a: Record<string, unknown>) => ({
           id: a.id,
           accountName: a.accountName,
           settore: a.settore,
@@ -162,8 +222,9 @@ Rispondi ESCLUSIVAMENTE in JSON valido con questo schema esatto:
 
     if (!geminiRes.ok) {
       const errText = await geminiRes.text();
+      console.error("salesia-llm: Gemini API error", geminiRes.status, errText);
       return new Response(
-        JSON.stringify({ error: "gemini_error", detail: errText, fallback: true }),
+        JSON.stringify({ error: "ai_service_error", fallback: true }),
         { status: 502, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
     }
@@ -189,8 +250,9 @@ Rispondi ESCLUSIVAMENTE in JSON valido con questo schema esatto:
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   } catch (err) {
+    console.error("salesia-llm: unhandled error", err);
     return new Response(
-      JSON.stringify({ error: String(err), fallback: true }),
+      JSON.stringify({ error: "ai_service_error", fallback: true }),
       { status: 500, headers: { ...corsHeaders, "Content-Type": "application/json" } }
     );
   }

@@ -10,7 +10,8 @@ import {
   SlidersHorizontal,
   ChevronUp,
   Search,
-  X
+  X,
+  LogOut
 } from "lucide-react";
 import { TabId } from "./Sidebar";
 import { Account } from "../../types/domain";
@@ -31,6 +32,7 @@ interface HeaderProps {
   accounts: Account[];
   onSelectAccountFromSearch: (accountId: string) => void;
   onOpenMobileMenu: () => void;
+  onLogout?: () => void;
 }
 
 const TAB_TITLES: Record<TabId, string> = {
@@ -55,7 +57,8 @@ export const Header: React.FC<HeaderProps> = ({
   onSearchQueryChange,
   accounts,
   onSelectAccountFromSearch,
-  onOpenMobileMenu
+  onOpenMobileMenu,
+  onLogout
 }) => {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
@@ -256,6 +259,19 @@ export const Header: React.FC<HeaderProps> = ({
           >
             {theme === "dark" ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
           </button>
+
+          {onLogout && (
+            <button
+              type="button"
+              onClick={onLogout}
+              className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 dark:hover:border-rose-900 transition-colors"
+              title="Esci"
+              aria-label="Esci"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Esci</span>
+            </button>
+          )}
         </div>
       </div>
 

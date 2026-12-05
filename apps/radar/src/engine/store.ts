@@ -10,7 +10,6 @@ import {
 } from "./constants";
 import {
   fetchAllAccountsFromSupabase,
-  upsertAccountsToSupabase,
   upsertNeedCentersToSupabase,
   fetchSnapshotsFromSupabase,
   fetchSalesiaInteractionsFromSupabase
@@ -286,11 +285,9 @@ export function buildExportPayload(accounts) {
 
 /**
  * Synchronizes local mirror with Supabase Master DB.
- * - Seeds fallbackAccounts if Supabase accounts table is empty.
- * - Auto-repairs accounts that have 0 need_centers on Supabase using fallbackAccounts.
- * - Loads kpi_snapshots and salesia_interactions from Supabase Master.
+ * - Downloads accounts, kpi_snapshots, and salesia_interactions from Supabase Master.
  */
-export async function syncWithSupabaseMaster(fallbackAccounts) {
+export async function syncWithSupabaseMaster(fallbackAccounts: any[] = []) {
   const res = await fetchAllAccountsFromSupabase();
   if (!res.ok) {
     return {
@@ -303,26 +300,11 @@ export async function syncWithSupabaseMaster(fallbackAccounts) {
   }
 
   let accounts = res.data || [];
-  if (
-    accounts.length === 0 &&
-    Array.isArray(fallbackAccounts) &&
-    fallbackAccounts.length > 0
-  ) {
-    const seedRes = await upsertAccountsToSupabase(fallbackAccounts);
-    if (!seedRes.ok) {
-      return {
-        status: "offline",
-        accounts: null,
-        snapshots: null,
-        interactions: null,
-        error: seedRes.error
-      };
-    }
-    accounts = cloneData(fallbackAccounts);
-  } else {
-    // Auto-repair accounts missing need_centers on Postgres
+
+  // Auto-repair accounts missing need_centers on Postgres only if explicit fallback provided
+  if (Array.isArray(fallbackAccounts) && fallbackAccounts.length > 0) {
     const fallbackById = new Map<string, any>(
-      (fallbackAccounts || []).map((f: any) => [f.id, f])
+      fallbackAccounts.map((f: any) => [f.id, f])
     );
     let repaired = false;
     for (const acc of accounts) {
@@ -371,24 +353,5 @@ export async function syncWithSupabaseMaster(fallbackAccounts) {
     snapshots,
     interactions,
     error: null
-  };
-}
-
-if (typeof window !== "undefined") {
-  window.RadarStore = {
-    cloneData,
-    validateImportedAccounts,
-    loadAccounts,
-    saveAccounts,
-    resetAccounts,
-    loadSnapshots,
-    createSnapshotObject,
-    appendSnapshot,
-    loadTheme,
-    saveTheme,
-    filterAccounts,
-    createNewAccountObject,
-    buildExportPayload,
-    syncWithSupabaseMaster
   };
 }

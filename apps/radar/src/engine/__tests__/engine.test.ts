@@ -49,6 +49,11 @@ import {
 } from "../salesia";
 import {
   SUPABASE_CONFIG,
+  AUTH_SESSION_STORAGE_KEY,
+  signInWithPassword,
+  signOut,
+  getStoredAuthSession,
+  getValidAccessToken,
   mapAccountToDb,
   mapDbToAccount,
   mapNeedCenterToDb,
@@ -69,6 +74,33 @@ import {
   computePairSimilarity,
   findSimilarAccounts
 } from "../similarity";
+
+const SYNTHETIC_1428_ACCOUNTS = Array.from({ length: 1428 }, (_, idx) => {
+  const base = DEMO_ACCOUNTS[idx % DEMO_ACCOUNTS.length];
+  const id = `syn_${idx + 1}`;
+  return {
+    ...base,
+    id,
+    accountName: `${base.accountName} #${idx + 1}`,
+    piva: `IT${String(10000000000 + idx)}`,
+    acvAttuale: base.acvAttuale + (idx % 50) * 500,
+    potenzialeStimato: base.potenzialeStimato + (idx % 50) * 1000,
+    businessInfo: {
+      cgsScore: 55 + (idx % 40),
+      trendFatturato: (idx % 20) - 5,
+      dscr: 1.1 + (idx % 10) * 0.15,
+      pfnEbitda: 1.5 + (idx % 5) * 0.6,
+      mercatiEsteri: idx % 8,
+      innovationScore: 40 + (idx % 55),
+      esgpScore: 45 + (idx % 50),
+      numCertificazioni: idx % 4
+    },
+    needCenters: base.needCenters.map((nc, ncIdx) => ({
+      ...nc,
+      id: `${id}_nc_${ncIdx + 1}`
+    }))
+  };
+});
 
 function makeRow(overrides: Record<string, any> = {}) {
   return {
@@ -633,9 +665,14 @@ describe("Supabase Mappers", () => {
     expect(SUPABASE_CONFIG.anonJwt).not.toBe(SUPABASE_CONFIG.publishableKey);
 
     const acc = DEMO_ACCOUNTS[0];
-    const dbAcc = mapAccountToDb(acc);
+    const accWithBi = {
+      ...acc,
+      businessInfo: { cgsScore: 78, atecoDesc: "Manifattura" }
+    };
+    const dbAcc = mapAccountToDb(accWithBi);
     expect(dbAcc.acv_cerved_attuale).toBe(acc.acvAttuale);
     expect(dbAcc.potenziale_stimato_cerved).toBe(acc.potenzialeStimato);
+    expect(dbAcc.business_info).toEqual(accWithBi.businessInfo);
     const dbNcs = acc.needCenters.map((nc, idx) => mapNeedCenterToDb(nc, acc.id, idx));
 
     expect(dbNcs.map((n) => n.position)).toEqual([1, 2, 3, 4, 5, 6]);
@@ -647,6 +684,7 @@ describe("Supabase Mappers", () => {
     expect(roundTripAcc.accountName).toBe(acc.accountName);
     expect(roundTripAcc.acvAttuale).toBe(acc.acvAttuale);
     expect(roundTripAcc.potenzialeStimato).toBe(acc.potenzialeStimato);
+    expect(roundTripAcc.businessInfo).toEqual(accWithBi.businessInfo);
     expect(roundTripAcc.needCenters.length).toBe(6);
     expect(roundTripAcc.needCenters.map((n) => n.name)).toEqual(acc.needCenters.map((n) => n.name));
 
@@ -682,26 +720,26 @@ describe("Supabase Mappers", () => {
 });
 
 // ============================================================================
-// 7. REAL WATCHLIST, BUSINESS INFO, SUPABASE PAGINATION & SALESIA SUBSET
+// 7. SEC-01 EMPTY BUNDLE, AUTH GATE, SUPABASE PAGINATION & SALESIA SUBSET
 // ============================================================================
-describe("Real Watchlist & BusinessInfo Integration", () => {
-  it("loads 1,428 real accounts and builds BUSINESS_INFO_BY_ID", () => {
-    expect(REAL_WATCHLIST_ACCOUNTS.length).toBe(1428);
-    const first = REAL_WATCHLIST_ACCOUNTS[0];
-    expect(first.id).toBeTruthy();
-    expect(first.needCenters.length).toBe(6);
-    expect(first.businessInfo).toBeDefined();
-    expect(BUSINESS_INFO_BY_ID[first.id]).toEqual(first.businessInfo);
+describe("SEC-01 Bundle Removal, Admin Auth & Supabase Pagination", () => {
+  it("SEC-01: realWatchlist exports empty arrays/maps with zero real data in bundle", () => {
+    expect(REAL_WATCHLIST_ACCOUNTS).toEqual([]);
+    expect(BUSINESS_INFO_BY_ID).toEqual({});
+    expect(SYNTHETIC_1428_ACCOUNTS.length).toBe(1428);
   });
 
-  it("saveAccounts strips businessInfo and loadAccounts re-enriches from BUSINESS_INFO_BY_ID", () => {
-    const sample = REAL_WATCHLIST_ACCOUNTS.slice(0, 3);
+  it("saveAccounts strips businessInfo and loadAccounts reloads without crashing", () => {
+    const sample = SYNTHETIC_1428_ACCOUNTS.slice(0, 3);
     const storeMap = new Map<string, string>();
     const origLS = (globalThis as any).localStorage;
     (globalThis as any).localStorage = {
       getItem: (k: string) => storeMap.get(k) ?? null,
       setItem: (k: string, v: string) => {
         storeMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storeMap.delete(k);
       }
     };
 
@@ -714,19 +752,109 @@ describe("Real Watchlist & BusinessInfo Integration", () => {
 
       const reloaded = loadAccounts([]);
       expect(reloaded.length).toBe(3);
-      expect(reloaded[0].businessInfo).toEqual(BUSINESS_INFO_BY_ID[sample[0].id]);
+      expect(reloaded[0].id).toBe(sample[0].id);
     } finally {
       (globalThis as any).localStorage = origLS;
     }
 
-    const enriched = enrichAccountsWithBusinessInfo([
-      { ...sample[0], businessInfo: undefined }
-    ]);
-    expect(enriched[0].businessInfo).toEqual(BUSINESS_INFO_BY_ID[sample[0].id]);
+    const enriched = enrichAccountsWithBusinessInfo([sample[0]]);
+    expect(enriched[0].businessInfo).toEqual(sample[0].businessInfo);
+  });
+
+  it("Admin-only Auth: signInWithPassword rejects non-admin, accepts admin, and signOut clears storage", async () => {
+    const origFetch = globalThis.fetch;
+    const origLS = (globalThis as any).localStorage;
+    const storeMap = new Map<string, string>();
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => storeMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storeMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storeMap.delete(k);
+      }
+    };
+
+    try {
+      // Unauthenticated fetchAllAccountsFromSupabase must fail with auth_required
+      const unauthRes = await fetchAllAccountsFromSupabase();
+      expect(unauthRes.ok).toBe(false);
+      expect(unauthRes.error).toBe("auth_required");
+
+      // Non-admin user rejected
+      globalThis.fetch = (async () => ({
+        ok: true,
+        json: async () => ({
+          access_token: "tok_user",
+          refresh_token: "ref_user",
+          expires_in: 3600,
+          user: { id: "u1", email: "user@test.it", app_metadata: { role: "viewer" } }
+        })
+      })) as any;
+
+      const nonAdminRes = await signInWithPassword("user@test.it", "secret");
+      expect(nonAdminRes.ok).toBe(false);
+      expect(nonAdminRes.error).toBe("Accesso riservato al ruolo Admin");
+      expect(getStoredAuthSession()).toBeNull();
+
+      // Admin user accepted
+      globalThis.fetch = (async () => ({
+        ok: true,
+        json: async () => ({
+          access_token: "tok_admin",
+          refresh_token: "ref_admin",
+          expires_in: 3600,
+          user: { id: "a1", email: "admin@test.it", app_metadata: { role: "admin" } }
+        })
+      })) as any;
+
+      const adminRes = await signInWithPassword("admin@test.it", "secret");
+      expect(adminRes.ok).toBe(true);
+      expect(adminRes.session?.access_token).toBe("tok_admin");
+      expect(getStoredAuthSession()?.user?.email).toBe("admin@test.it");
+      expect(await getValidAccessToken()).toBe("tok_admin");
+
+      // Seed sensitive localStorage keys then signOut
+      storeMap.set("radar_intelligence_accounts_v2", "[]");
+      storeMap.set("radar_intelligence_snapshots_v1", "[]");
+      storeMap.set("radar_support_tickets_v1", "[]");
+      storeMap.set("radar_salesia_feedback_v1", "{}");
+
+      await signOut();
+      expect(storeMap.has(AUTH_SESSION_STORAGE_KEY)).toBe(false);
+      expect(storeMap.has("radar_intelligence_accounts_v2")).toBe(false);
+      expect(storeMap.has("radar_intelligence_snapshots_v1")).toBe(false);
+      expect(storeMap.has("radar_support_tickets_v1")).toBe(false);
+      expect(storeMap.has("radar_salesia_feedback_v1")).toBe(false);
+    } finally {
+      globalThis.fetch = origFetch;
+      (globalThis as any).localStorage = origLS;
+    }
   });
 
   it("fetchAllAccountsFromSupabase paginates beyond 1,000 rows for accounts and need_centers", async () => {
     const origFetch = globalThis.fetch;
+    const origLS = (globalThis as any).localStorage;
+    const storeMap = new Map<string, string>();
+    storeMap.set(
+      AUTH_SESSION_STORAGE_KEY,
+      JSON.stringify({
+        access_token: "valid_admin_jwt",
+        refresh_token: "ref_tok",
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: "admin_1", email: "admin@test.it", app_metadata: { role: "admin" } }
+      })
+    );
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => storeMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storeMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storeMap.delete(k);
+      }
+    };
+
     const requestedUrls: string[] = [];
 
     const fakeAccountsPage1 = Array.from({ length: 1000 }, (_, i) => ({
@@ -806,14 +934,15 @@ describe("Real Watchlist & BusinessInfo Integration", () => {
       expect(requestedUrls.some((u) => u.includes("need_centers?") && u.includes("offset=1000"))).toBe(true);
     } finally {
       globalThis.fetch = origFetch;
+      (globalThis as any).localStorage = origLS;
     }
   });
 
   it("selectSmartAccountsForLlm caps at <= 20 accounts and prioritizes selected + mentioned + top ACV", () => {
-    const selected = REAL_WATCHLIST_ACCOUNTS[500];
-    const mentioned = REAL_WATCHLIST_ACCOUNTS[10];
+    const selected = SYNTHETIC_1428_ACCOUNTS[500];
+    const mentioned = SYNTHETIC_1428_ACCOUNTS[10];
     const subset = selectSmartAccountsForLlm(
-      REAL_WATCHLIST_ACCOUNTS,
+      SYNTHETIC_1428_ACCOUNTS,
       `Fammi un brief su ${mentioned.accountName}`,
       selected.id
     );
@@ -1028,15 +1157,15 @@ describe("Similarity & Archetype Engine", () => {
     expect(mStd.winningPlaybook).toBeNull();
   });
 
-  it("findSimilarAccounts runs 1xN on 1,428 REAL_WATCHLIST_ACCOUNTS in < 50ms with full explainability", () => {
-    expect(REAL_WATCHLIST_ACCOUNTS.length).toBe(1428);
+  it("findSimilarAccounts runs 1xN on 1,428 synthetic accounts in < 50ms with full explainability", () => {
+    expect(SYNTHETIC_1428_ACCOUNTS.length).toBe(1428);
 
-    const source = REAL_WATCHLIST_ACCOUNTS[0];
+    const source = SYNTHETIC_1428_ACCOUNTS[0];
     // Warm up portfolio index once, then measure live delta 1xN latency
-    findSimilarAccounts(REAL_WATCHLIST_ACCOUNTS[1], REAL_WATCHLIST_ACCOUNTS, 5);
+    findSimilarAccounts(SYNTHETIC_1428_ACCOUNTS[1], SYNTHETIC_1428_ACCOUNTS, 5);
 
     const t0 = performance.now();
-    const bundle = findSimilarAccounts(source, REAL_WATCHLIST_ACCOUNTS, 5);
+    const bundle = findSimilarAccounts(source, SYNTHETIC_1428_ACCOUNTS, 5);
     const elapsedMs = performance.now() - t0;
 
     expect(elapsedMs).toBeLessThan(50);

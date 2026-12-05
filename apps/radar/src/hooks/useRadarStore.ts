@@ -1,5 +1,4 @@
 import { useState, useEffect, useCallback } from "react";
-import { REAL_WATCHLIST_ACCOUNTS } from "../data/realWatchlist";
 import {
   KAM_OWNERS,
   CLUSTER_ATECO,
@@ -28,34 +27,60 @@ import {
 import { computeDashboardKPIs } from "../engine/kpi";
 import { NeedCenterRow } from "../types/domain";
 
-export function useRadarStore() {
+export function useRadarStore(isAuthenticated = false) {
   const [accounts, setAccounts] = useState<any[]>(() =>
-    loadAccounts(REAL_WATCHLIST_ACCOUNTS)
+    isAuthenticated ? loadAccounts([]) : []
   );
-  const [snapshots, setSnapshots] = useState<any[]>(() => loadSnapshots());
+  const [snapshots, setSnapshots] = useState<any[]>(() =>
+    isAuthenticated ? loadSnapshots() : []
+  );
   const [interactions, setInteractions] = useState<any[]>([]);
+  const [isSyncing, setIsSyncing] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!isAuthenticated) {
+      setAccounts([]);
+      setSnapshots([]);
+      setInteractions([]);
+      setIsSyncing(false);
+      return;
+    }
+
     let mounted = true;
-    syncWithSupabaseMaster(REAL_WATCHLIST_ACCOUNTS)
+    setIsSyncing(true);
+    const cachedAccounts = loadAccounts([]);
+    if (cachedAccounts.length > 0) {
+      setAccounts(cachedAccounts);
+    }
+    const cachedSnapshots = loadSnapshots();
+    if (cachedSnapshots.length > 0) {
+      setSnapshots(cachedSnapshots);
+    }
+
+    syncWithSupabaseMaster([])
       .then((res: any) => {
-        if (mounted && res?.accounts?.length) {
-          setAccounts(enrichAccountsWithBusinessInfo(res.accounts));
-        }
-        if (mounted && res?.snapshots?.length) {
-          setSnapshots(res.snapshots);
-        }
-        if (mounted && Array.isArray(res?.interactions)) {
-          setInteractions(res.interactions);
+        if (!mounted) return;
+        if (res?.status === "synced") {
+          setAccounts(enrichAccountsWithBusinessInfo(res.accounts || []));
+          if (Array.isArray(res?.snapshots)) {
+            setSnapshots(res.snapshots);
+          }
+          if (Array.isArray(res?.interactions)) {
+            setInteractions(res.interactions);
+          }
         }
       })
       .catch(() => {
-        // fallback to localStorage
+        // fallback to localStorage if already loaded
+      })
+      .finally(() => {
+        if (mounted) setIsSyncing(false);
       });
+
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [isAuthenticated]);
 
   const addLocalInteraction = useCallback((item: any) => {
     if (!item) return;
@@ -287,6 +312,7 @@ export function useRadarStore() {
     accounts,
     snapshots,
     interactions,
+    isSyncing,
     addLocalInteraction,
     updateNeedCenterField,
     applySalesiaExtraction,

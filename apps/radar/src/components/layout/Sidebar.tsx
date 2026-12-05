@@ -1,5 +1,5 @@
 import React from "react";
-import { LayoutDashboard, Building2, Crosshair, Bot, Swords, Plus, X } from "lucide-react";
+import { LayoutDashboard, Building2, Crosshair, Bot, Swords, Plus, X, LogOut } from "lucide-react";
 import { Account } from "../../types/domain";
 import { computeSidebarCounts, computeTodoList } from "../../engine/kpi";
 
@@ -14,6 +14,8 @@ interface SidebarProps {
   allAccounts?: Account[];
   isMobileOpen: boolean;
   onCloseMobile: () => void;
+  onLogout?: () => void;
+  userEmail?: string;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -24,7 +26,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   accounts,
   allAccounts,
   isMobileOpen,
-  onCloseMobile
+  onCloseMobile,
+  onLogout,
+  userEmail
 }) => {
   const sidebarCounts = computeSidebarCounts(allAccounts ?? accounts, accounts);
   const radarOpenCount = computeTodoList(accounts).filter(
@@ -145,7 +149,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </nav>
       </div>
 
-      <div className="pt-4 border-t border-slate-200 dark:border-slate-800">
+      <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-2">
         <button
           type="button"
           onClick={handleNewAccount}
@@ -154,6 +158,30 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <Plus className="w-4 h-4" />
           Nuovo Account
         </button>
+        {onLogout && (
+          <div className="flex items-center justify-between gap-2 pt-1">
+            {userEmail && (
+              <span
+                className="text-[11px] text-slate-500 dark:text-slate-400 truncate"
+                title={userEmail}
+              >
+                {userEmail}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                onCloseMobile();
+                onLogout();
+              }}
+              aria-label="Esci"
+              className="ml-auto min-h-[40px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 dark:hover:border-rose-900 transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              Esci
+            </button>
+          </div>
+        )}
       </div>
     </div>
   );

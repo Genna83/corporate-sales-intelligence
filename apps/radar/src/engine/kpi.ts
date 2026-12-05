@@ -483,19 +483,3 @@ export function computeTodoList(
 
   return items;
 }
-
-if (typeof window !== "undefined") {
-  window.RadarKPI = {
-    computeAccountSoW,
-    computeAccountRelScore,
-    hasAccountSponsor,
-    daysToRenewal,
-    getRenewalBadgeInfo,
-    computeDashboardKPIs,
-    computeSnapshotDelta,
-    computeSidebarCounts,
-    computeChartData,
-    computeRadarQuadrants,
-    computeTodoList
-  };
-}

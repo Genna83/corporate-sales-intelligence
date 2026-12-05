@@ -5,7 +5,7 @@
  */
 
 import { NEED_CENTER_NAMES, formatCurrency, getTodayISO } from "./constants";
-import { SUPABASE_CONFIG } from "./supabaseClient";
+import { SUPABASE_CONFIG, getValidAccessToken } from "./supabaseClient";
 import { computeRowDiagnosis } from "./diagnosis";
 import {
   computeAccountSoW,
@@ -920,11 +920,12 @@ async function callSalesiaEdgeFunction(
         })
     : [];
 
+  const accessToken = await getValidAccessToken();
   const res = await fetch(SALESIA_EDGE_FUNCTION_URL, {
     method: "POST",
     headers: {
       apikey: SUPABASE_CONFIG.publishableKey,
-      Authorization: `Bearer ${SUPABASE_CONFIG.anonJwt}`,
+      Authorization: `Bearer ${accessToken}`,
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
@@ -1164,21 +1165,5 @@ function runLocalSalesia(
       response_time_ms: responseTimeMs,
       model_used: "local"
     }
-  };
-}
-
-if (typeof window !== "undefined") {
-  window.SalesiaEngine = {
-    SALESIA_EDGE_FUNCTION_URL,
-    TICKET_TRANSITIONS,
-    transitionTicketStatus,
-    detectSupportIntent,
-    extractSupportTicket,
-    extractMentionedCompanyName,
-    classifySalesiaIntent,
-    extractSalesiaUpdate,
-    applySalesiaPatch,
-    generateSalesiaChatReply,
-    processSalesiaMessage
   };
 }

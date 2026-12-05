@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useEffect } from "react";
 import { useRadarStore } from "./hooks/useRadarStore";
 import { useTheme } from "./hooks/useTheme";
 import { NeedCenterRow } from "./types/domain";
@@ -13,8 +13,22 @@ import { BattlecardsView } from "./pages/BattlecardsView";
 import { computeTodoList } from "./engine/kpi";
 import { AccountModal } from "./components/modals/AccountModal";
 import { ToastContainer, ToastItem } from "./components/common/ToastContainer";
+import { LoginScreen } from "./components/auth/LoginScreen";
+import {
+  AuthSession,
+  getStoredAuthSession,
+  getValidAccessToken,
+  signOut
+} from "./engine/supabaseClient";
 
 export const App: React.FC = () => {
+  const [authSession, setAuthSession] = useState<AuthSession | null>(() =>
+    getStoredAuthSession()
+  );
+  const isAuthenticated = Boolean(
+    authSession && authSession.user?.app_metadata?.role === "admin"
+  );
+
   const {
     accounts,
     snapshots,
@@ -27,7 +41,7 @@ export const App: React.FC = () => {
     saveSnapshot,
     exportPortfolioJson,
     importPortfolioJson
-  } = useRadarStore();
+  } = useRadarStore(isAuthenticated);
   const { theme, toggleTheme } = useTheme();
   const [activeTab, setActiveTab] = useState<TabId>("executive");
   const [kamFilter, setKamFilter] = useState<string>("ALL");
@@ -39,6 +53,29 @@ export const App: React.FC = () => {
   const [isNewAccountOpen, setIsNewAccountOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  const handleLogout = useCallback(async () => {
+    await signOut();
+    setAuthSession(null);
+    setActiveTab("executive");
+    setKamFilter("ALL");
+    setSearchQuery("");
+    setSelectedAccountId("acc_1");
+    setIsMobileMenuOpen(false);
+  }, []);
+
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    getValidAccessToken().catch(() => {
+      handleLogout();
+    });
+  }, [isAuthenticated, handleLogout]);
+
+  useEffect(() => {
+    if (accounts.length > 0 && !accounts.some((a) => a.id === selectedAccountId)) {
+      setSelectedAccountId(accounts[0].id);
+    }
+  }, [accounts, selectedAccountId]);
 
   const addToast = useCallback((message: string, type: ToastItem["type"] = "info") => {
     const id = String(Date.now() + Math.random());
@@ -139,6 +176,19 @@ export const App: React.FC = () => {
     addToast(`Account "${data.accountName}" creato`, "success");
   };
 
+  if (!isAuthenticated) {
+    return (
+      <LoginScreen
+        theme={theme}
+        onToggleTheme={toggleTheme}
+        onLoginSuccess={(session) => {
+          setAuthSession(session);
+          addToast("Accesso eseguito", "success");
+        }}
+      />
+    );
+  }
+
   return (
     <div
       id="main-shell"
@@ -153,6 +203,8 @@ export const App: React.FC = () => {
         allAccounts={accounts}
         isMobileOpen={isMobileMenuOpen}
         onCloseMobile={() => setIsMobileMenuOpen(false)}
+        onLogout={handleLogout}
+        userEmail={authSession?.user?.email}
       />
 
       <div className="flex-1 flex flex-col min-w-0">
@@ -171,6 +223,7 @@ export const App: React.FC = () => {
           accounts={accounts}
           onSelectAccountFromSearch={handleSelectAccount}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
+          onLogout={handleLogout}
         />
 
         <main id="main-content" className="flex-1 p-3.5 sm:p-5 lg:p-6 pb-24 lg:pb-6 overflow-y-auto min-w-0">

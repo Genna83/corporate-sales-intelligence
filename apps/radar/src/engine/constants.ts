@@ -112,23 +112,3 @@ export function escapeHtml(str) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
-
-if (typeof window !== "undefined") {
-  window.RadarConstants = {
-    STORAGE_KEYS,
-    KAM_OWNERS,
-    CLUSTER_ATECO,
-    PANIER_TYPES,
-    NEED_CENTER_NAMES,
-    SYSTEM_TRIGGERS,
-    ANCORAGGI,
-    QUALITA_PIVOT,
-    STATO_NEED,
-    PRESIDIO_ATTUALE,
-    TIPO_MOSSE,
-    formatCurrency,
-    formatPercent,
-    getTodayISO,
-    escapeHtml
-  };
-}

@@ -26,7 +26,8 @@ export function mapAccountToDb(acc) {
     data_scadenza_contratto: acc.dataScadenzaContratto || null,
     citta: acc.citta || "",
     dipendenti: Number(acc.dipendenti) || 0,
-    note_strategiche: acc.noteStrategiche || ""
+    note_strategiche: acc.noteStrategiche || "",
+    business_info: acc.businessInfo ?? null
   };
 }
 
@@ -100,6 +101,7 @@ export function mapDbToAccount(row, needCenterRows = []) {
     citta: row.citta || "",
     dipendenti: Number(row.dipendenti) || 0,
     noteStrategiche: row.note_strategiche || "",
+    businessInfo: row.business_info || null,
     needCenters: ncs
   };
 }
@@ -180,14 +182,292 @@ export function mapSalesiaInteractionToDb(interaction) {
   };
 }
 
+export const AUTH_SESSION_STORAGE_KEY = "radar_auth_session_v1";
+
+const AUTH_CLEAR_STORAGE_KEYS = [
+  AUTH_SESSION_STORAGE_KEY,
+  "radar_intelligence_accounts_v2",
+  "radar_intelligence_snapshots_v1",
+  "radar_support_tickets_v1",
+  "radar_salesia_feedback_v1"
+];
+
+export interface AuthUser {
+  id: string;
+  email?: string;
+  app_metadata?: {
+    role?: string;
+    [key: string]: any;
+  };
+  user_metadata?: Record<string, any>;
+}
+
+export interface AuthSession {
+  access_token: string;
+  refresh_token: string;
+  expires_at: number;
+  expires_in?: number;
+  token_type?: string;
+  user: AuthUser;
+}
+
+let inflightRefresh: Promise<AuthSession | null> | null = null;
+
+function isAdminUser(user: AuthUser | null | undefined): boolean {
+  return user?.app_metadata?.role === "admin";
+}
+
+function saveAuthSession(session: AuthSession): void {
+  if (typeof localStorage === "undefined") return;
+  try {
+    localStorage.setItem(AUTH_SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function clearAuthAndAppStorage(): void {
+  if (typeof localStorage === "undefined") return;
+  for (const key of AUTH_CLEAR_STORAGE_KEYS) {
+    try {
+      localStorage.removeItem(key);
+    } catch {
+      // ignore storage errors
+    }
+  }
+}
+
+export function getStoredAuthSession(): AuthSession | null {
+  if (typeof localStorage === "undefined") return null;
+  try {
+    const raw = localStorage.getItem(AUTH_SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AuthSession;
+    if (
+      !parsed ||
+      typeof parsed.access_token !== "string" ||
+      !parsed.access_token ||
+      !isAdminUser(parsed.user)
+    ) {
+      localStorage.removeItem(AUTH_SESSION_STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchAuthUser(accessToken: string): Promise<AuthUser | null> {
+  if (typeof fetch !== "function" || !accessToken) return null;
+  try {
+    const res = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/user`, {
+      method: "GET",
+      headers: {
+        apikey: SUPABASE_CONFIG.publishableKey,
+        Authorization: `Bearer ${accessToken}`
+      }
+    });
+    if (!res.ok) return null;
+    return (await res.json()) as AuthUser;
+  } catch {
+    return null;
+  }
+}
+
+function normalizeSessionPayload(data: any, fallbackUser?: AuthUser | null): AuthSession | null {
+  if (!data || typeof data.access_token !== "string" || !data.access_token) {
+    return null;
+  }
+  const user: AuthUser | null = data.user || fallbackUser || null;
+  if (!user) return null;
+  const nowSec = Math.floor(Date.now() / 1000);
+  const expiresAt =
+    typeof data.expires_at === "number" && Number.isFinite(data.expires_at)
+      ? data.expires_at
+      : nowSec + (Number(data.expires_in) || 3600);
+  return {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token || "",
+    expires_at: expiresAt,
+    expires_in: Number(data.expires_in) || 3600,
+    token_type: data.token_type || "bearer",
+    user
+  };
+}
+
+export async function signInWithPassword(
+  email: string,
+  password: string
+): Promise<{ ok: boolean; session: AuthSession | null; error: string | null }> {
+  if (typeof fetch !== "function") {
+    return { ok: false, session: null, error: "fetch_unavailable" };
+  }
+  const cleanEmail = (email || "").trim();
+  if (!cleanEmail || !password) {
+    return { ok: false, session: null, error: "Inserisci email e password." };
+  }
+
+  try {
+    const res = await fetch(`${SUPABASE_CONFIG.url}/auth/v1/token?grant_type=password`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_CONFIG.publishableKey,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ email: cleanEmail, password })
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) {
+      const msg =
+        data?.error_description ||
+        data?.msg ||
+        data?.message ||
+        data?.error ||
+        `Errore autenticazione (HTTP ${res.status})`;
+      return { ok: false, session: null, error: String(msg) };
+    }
+
+    const user: AuthUser | null =
+      data?.user || (data?.access_token ? await fetchAuthUser(data.access_token) : null);
+
+    if (!isAdminUser(user)) {
+      if (data?.access_token) {
+        fetch(`${SUPABASE_CONFIG.url}/auth/v1/logout`, {
+          method: "POST",
+          headers: {
+            apikey: SUPABASE_CONFIG.publishableKey,
+            Authorization: `Bearer ${data.access_token}`
+          }
+        }).catch(() => {});
+      }
+      clearAuthAndAppStorage();
+      return {
+        ok: false,
+        session: null,
+        error: "Accesso riservato al ruolo Admin"
+      };
+    }
+
+    const session = normalizeSessionPayload(data, user);
+    if (!session) {
+      return { ok: false, session: null, error: "Sessione non valida." };
+    }
+
+    saveAuthSession(session);
+    return { ok: true, session, error: null };
+  } catch (err: any) {
+    return {
+      ok: false,
+      session: null,
+      error: err?.message || "Errore di rete durante il login"
+    };
+  }
+}
+
+async function refreshAuthSession(session: AuthSession): Promise<AuthSession | null> {
+  if (typeof fetch !== "function" || !session.refresh_token) {
+    return null;
+  }
+  if (inflightRefresh) {
+    return inflightRefresh;
+  }
+
+  inflightRefresh = (async () => {
+    try {
+      const res = await fetch(
+        `${SUPABASE_CONFIG.url}/auth/v1/token?grant_type=refresh_token`,
+        {
+          method: "POST",
+          headers: {
+            apikey: SUPABASE_CONFIG.publishableKey,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ refresh_token: session.refresh_token })
+        }
+      );
+      if (!res.ok) {
+        clearAuthAndAppStorage();
+        return null;
+      }
+      const data = await res.json().catch(() => null);
+      const user: AuthUser | null =
+        data?.user ||
+        (data?.access_token ? await fetchAuthUser(data.access_token) : null) ||
+        session.user;
+
+      if (!isAdminUser(user)) {
+        clearAuthAndAppStorage();
+        return null;
+      }
+
+      const nextSession = normalizeSessionPayload(data, user);
+      if (!nextSession) {
+        clearAuthAndAppStorage();
+        return null;
+      }
+
+      saveAuthSession(nextSession);
+      return nextSession;
+    } catch {
+      return null;
+    } finally {
+      inflightRefresh = null;
+    }
+  })();
+
+  return inflightRefresh;
+}
+
+export async function getValidAccessToken(): Promise<string> {
+  const session = getStoredAuthSession();
+  if (!session) {
+    throw new Error("auth_required");
+  }
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (session.expires_at && nowSec < session.expires_at - 60) {
+    return session.access_token;
+  }
+  const refreshed = await refreshAuthSession(session);
+  if (!refreshed || !refreshed.access_token) {
+    throw new Error("auth_required");
+  }
+  return refreshed.access_token;
+}
+
+export async function signOut(): Promise<void> {
+  const session = getStoredAuthSession();
+  if (session?.access_token && typeof fetch === "function") {
+    try {
+      await fetch(`${SUPABASE_CONFIG.url}/auth/v1/logout`, {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_CONFIG.publishableKey,
+          Authorization: `Bearer ${session.access_token}`
+        }
+      });
+    } catch {
+      // always clear local storage even if network logout fails
+    }
+  }
+  clearAuthAndAppStorage();
+}
+
 async function supabaseFetch(path: string, options: any = {}) {
   if (typeof fetch !== "function") {
     return { ok: false, data: null, error: "fetch_unavailable" };
   }
+  let accessToken: string;
+  try {
+    accessToken = await getValidAccessToken();
+  } catch {
+    return { ok: false, data: null, error: "auth_required" };
+  }
   const url = `${SUPABASE_CONFIG.url}/rest/v1/${path}`;
   const headers = {
     apikey: SUPABASE_CONFIG.publishableKey,
-    Authorization: `Bearer ${SUPABASE_CONFIG.anonJwt}`,
+    Authorization: `Bearer ${accessToken}`,
     "Content-Type": "application/json",
     ...(options.headers || {})
   };
@@ -626,30 +906,5 @@ export async function updateSalesiaInteractionFeedback(
     data: { id, rating },
     source: res.ok ? "supabase" : "localStorage",
     error: res.ok ? null : res.error
-  };
-}
-
-if (typeof window !== "undefined") {
-  window.RadarSupabase = {
-    SUPABASE_CONFIG,
-    mapAccountToDb,
-    mapNeedCenterToDb,
-    mapDbToNeedCenter,
-    mapDbToAccount,
-    mapSnapshotToDb,
-    mapDbToSnapshot,
-    mapSalesiaInteractionToDb,
-    fetchAllAccountsFromSupabase,
-    upsertAccountsToSupabase,
-    upsertNeedCentersToSupabase,
-    patchNeedCenterInSupabase,
-    insertSnapshotToSupabase,
-    fetchSnapshotsFromSupabase,
-    insertSalesiaInteractionToSupabase,
-    fetchSalesiaInteractionsFromSupabase,
-    fetchSupportTickets,
-    upsertSupportTicket,
-    insertTicketEvent,
-    updateSalesiaInteractionFeedback
   };
 }
