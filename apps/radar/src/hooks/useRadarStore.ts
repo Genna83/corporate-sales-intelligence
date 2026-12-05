@@ -21,7 +21,8 @@ import { applySalesiaPatch } from "../engine/salesia";
 import {
   patchNeedCenterInSupabase,
   insertSalesiaInteractionToSupabase,
-  upsertAccountsToSupabase
+  upsertAccountsToSupabase,
+  insertSnapshotToSupabase
 } from "../engine/supabaseClient";
 import { computeDashboardKPIs } from "../engine/kpi";
 import { NeedCenterRow } from "../types/domain";
@@ -228,6 +229,7 @@ export function useRadarStore() {
       saveAccounts(next);
       return next;
     });
+    upsertAccountsToSupabase([newAcc]).catch(() => {});
     return newAcc;
   }, []);
 
@@ -235,6 +237,10 @@ export function useRadarStore() {
     const kpis = computeDashboardKPIs(accounts);
     const res = appendSnapshot(accounts, kpis);
     setSnapshots(res.snapshots);
+    const latestSnap = res.latest || res.snapshots[res.snapshots.length - 1];
+    if (latestSnap) {
+      insertSnapshotToSupabase(latestSnap).catch(() => {});
+    }
     return res.snapshots;
   }, [accounts]);
 
@@ -250,6 +256,7 @@ export function useRadarStore() {
     }
     saveAccounts(res.accounts);
     setAccounts(res.accounts);
+    upsertAccountsToSupabase(res.accounts).catch(() => {});
     return res.accounts;
   }, []);
 

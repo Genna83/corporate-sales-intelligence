@@ -32,7 +32,9 @@ export const ExecutiveDashboard: React.FC<ExecutiveDashboardProps> = ({
       (nc) =>
         (nc.presidioAttuale === "Proprietario - Avanzato" ||
           nc.presidioAttuale === "Proprietario - Base/Parziale") &&
-        (nc.qualitaPivot === "Ostile" || nc.ancoraggio === "L3 - Tecnico / Operativo")
+        (nc.qualitaPivot === "Ostile / Sponsor Competitor" ||
+          nc.ancoraggio === "Solo L3 - Inesplorato sopra" ||
+          nc.ancoraggio === "Solo L3 - Bloccati dal contatto")
     );
     return {
       id: acc.id,

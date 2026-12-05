@@ -7,12 +7,19 @@ export type PresidioAttuale =
   | "Non Applicabile";
 
 export type Ancoraggio =
-  | "L1 - Business & C-Level"
-  | "L2 - Direzione Finanziaria / Compliance"
-  | "L3 - Tecnico / Operativo"
-  | "Vuoto - Inesplorato";
+  | "L1 Attivo (C-Level)"
+  | "L2 Attivo (Decision Maker)"
+  | "Solo L3 - Inesplorato sopra"
+  | "Solo L3 - Bloccati dal contatto"
+  | "Vuoto - Inesplorato"
+  | "Vuoto - Rifiuto Diretto";
 
-export type QualitaPivot = "Sponsor" | "Neutro" | "Ostile" | "N/A";
+export type QualitaPivot =
+  | "⭐ Sponsor / Pivot"
+  | "Neutrale / Ricettivo"
+  | "Transazionale / Freddo"
+  | "Ostile / Sponsor Competitor"
+  | "N/A";
 
 export type SystemTrigger = "🔥 ALTO POTENZIALE (Alert Sistema)" | "⚪ Standard";
 

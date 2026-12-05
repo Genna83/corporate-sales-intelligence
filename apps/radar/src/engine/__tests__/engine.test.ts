@@ -1,0 +1,654 @@
+import { describe, it, expect } from "vitest";
+import accountSchema from "../../../../../shared_state/schemas/account_schema.json";
+
+import {
+  KAM_OWNERS,
+  NEED_CENTER_NAMES
+} from "../constants";
+import {
+  computeRowDiagnosis,
+  isMissingRefusalDetail,
+  generateStrategicAdvisorPoints
+} from "../diagnosis";
+import {
+  computeAccountSoW,
+  computeAccountRelScore,
+  daysToRenewal,
+  getRenewalBadgeInfo,
+  computeDashboardKPIs,
+  computeSnapshotDelta,
+  computeSidebarCounts,
+  computeChartData
+} from "../kpi";
+import {
+  filterAccounts,
+  createNewAccountObject,
+  validateImportedAccounts,
+  createSnapshotObject
+} from "../store";
+import { DEMO_ACCOUNTS } from "../../data/demoAccounts";
+import { BATTLECARDS } from "../../data/battlecards";
+import {
+  classifySalesiaIntent,
+  extractSalesiaUpdate,
+  applySalesiaPatch,
+  generateSalesiaChatReply,
+  processSalesiaMessage
+} from "../salesia";
+import {
+  SUPABASE_CONFIG,
+  mapAccountToDb,
+  mapDbToAccount,
+  mapNeedCenterToDb,
+  mapDbToNeedCenter,
+  mapSnapshotToDb,
+  mapDbToSnapshot,
+  mapSalesiaInteractionToDb
+} from "../supabaseClient";
+
+function makeRow(overrides: Record<string, any> = {}) {
+  return {
+    id: "test_nc_1",
+    name: "1. Credit & Risk",
+    systemTrigger: "⚪ Standard",
+    systemTriggerReason: "",
+    ancoraggio: "L2 Attivo (Decision Maker)",
+    qualitaPivot: "Neutrale / Ricettivo",
+    statoNeed: "2. Pain Latente",
+    painSpecifico: "",
+    presidioAttuale: "Proprietario - Avanzato",
+    barrieraLeva: "",
+    tipoMossa: "⏸️ In Pausa / Non prioritario",
+    prossimaAzione: "",
+    dataScadenzaAzione: "",
+    completata: false,
+    ...overrides
+  };
+}
+
+function makeAccount(overrides: Record<string, any> = {}) {
+  const defaultRows = NEED_CENTER_NAMES.map((name, idx) =>
+    makeRow({ id: `test_nc_${idx + 1}`, name })
+  );
+  return {
+    id: "acc_test_1",
+    accountName: "Test Corporate SpA",
+    piva: "IT12345678901",
+    kamOwner: "Marco Rossi",
+    clusterAteco: "Manifattura Export",
+    panierType: "Top 10 Revenue",
+    fatturatoAzienda: "100M €",
+    fatturatoNum: 100000000,
+    acvAttuale: 30000,
+    potenzialeStimato: 120000,
+    dataScadenzaContratto: "2027-06-30",
+    citta: "Milano (MI)",
+    dipendenti: 250,
+    noteStrategiche: "",
+    needCenters: defaultRows,
+    ...overrides
+  };
+}
+
+// ============================================================================
+// 1. KPI FORMULAS (shared_state/rules/kpi_formulas.md)
+// ============================================================================
+describe("KPI Engine", () => {
+  it("computeAccountSoW calculates ratio and handles zero/negative potential", () => {
+    expect(computeAccountSoW({ acvAttuale: 30000, potenzialeStimato: 120000 })).toBe(25);
+    expect(computeAccountSoW({ acvAttuale: 50000, potenzialeStimato: 0 })).toBe(0);
+    expect(computeAccountSoW({ acvAttuale: 50000, potenzialeStimato: -10 })).toBe(0);
+  });
+
+  it("computeAccountRelScore applies bonuses/malus once per account and clamps [1,10]", () => {
+    const baseAcc = makeAccount({
+      needCenters: NEED_CENTER_NAMES.map((name, i) =>
+        makeRow({ id: `r${i}`, name, ancoraggio: "Vuoto - Inesplorato", qualitaPivot: "N/A" })
+      )
+    });
+    expect(computeAccountRelScore(baseAcc)).toBe(4);
+
+    const maxAcc = makeAccount({
+      needCenters: [
+        makeRow({ id: "r1", ancoraggio: "L1 Attivo (C-Level)", qualitaPivot: "⭐ Sponsor / Pivot" }),
+        makeRow({ id: "r2", ancoraggio: "L1 Attivo (C-Level)", qualitaPivot: "⭐ Sponsor / Pivot" }),
+        makeRow({ id: "r3", ancoraggio: "L2 Attivo (Decision Maker)" }),
+        makeRow({ id: "r4", ancoraggio: "L2 Attivo (Decision Maker)" }),
+        makeRow({ id: "r5", ancoraggio: "Vuoto - Inesplorato" }),
+        makeRow({ id: "r6", ancoraggio: "Vuoto - Inesplorato" })
+      ]
+    });
+    expect(computeAccountRelScore(maxAcc)).toBe(10);
+
+    const blockedAcc = makeAccount({
+      needCenters: [
+        makeRow({ id: "r1", ancoraggio: "Solo L3 - Bloccati dal contatto" }),
+        makeRow({ id: "r2", ancoraggio: "Solo L3 - Bloccati dal contatto" })
+      ]
+    });
+    expect(computeAccountRelScore(blockedAcc)).toBe(2);
+  });
+
+  it("computeDashboardKPIs computes ACV, SoW, Account vs Line Risk, bounded Whitespace, Comfort Zone", () => {
+    expect(computeDashboardKPIs([])).toEqual({
+      totalACV: 0,
+      totalPotenziale: 0,
+      avgSoW: 0,
+      churnRiskValue: 0,
+      churnRiskCount: 0,
+      lineRiskValue: 0,
+      lineRiskCount: 0,
+      whitespacePipeline: 0,
+      activeAlertsCount: 0,
+      unexploredCount: 0,
+      directRefusalCount: 0,
+      comfortZoneIndex: 0
+    });
+
+    const acc1 = makeAccount({
+      id: "acc_a",
+      acvAttuale: 60000,
+      potenzialeStimato: 120000,
+      needCenters: [
+        makeRow({ id: "a1", presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "Solo L3 - Inesplorato sopra" }),
+        makeRow({ id: "a2", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", presidioAttuale: "Scoperto", ancoraggio: "Vuoto - Inesplorato" }),
+        makeRow({ id: "a3", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", presidioAttuale: "Proprietario - Avanzato", ancoraggio: "L1 Attivo (C-Level)" }),
+        makeRow({ id: "a4", ancoraggio: "Vuoto - Rifiuto Diretto", barrieraLeva: "No budget" }),
+        makeRow({ id: "a5", ancoraggio: "L2 Attivo (Decision Maker)" }),
+        makeRow({ id: "a6", ancoraggio: "Vuoto - Inesplorato" })
+      ]
+    });
+
+    const acc2 = makeAccount({
+      id: "acc_b",
+      acvAttuale: 85000,
+      potenzialeStimato: 100000,
+      needCenters: [
+        makeRow({ id: "b1", presidioAttuale: "Competitor", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", ancoraggio: "Vuoto - Inesplorato" }),
+        makeRow({ id: "b2", presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "Solo L3 - Bloccati dal contatto" }),
+        makeRow({ id: "b3", presidioAttuale: "In-House / Excel", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", ancoraggio: "Vuoto - Inesplorato" }),
+        makeRow({ id: "b4", ancoraggio: "Vuoto - Inesplorato" }),
+        makeRow({ id: "b5", ancoraggio: "Vuoto - Inesplorato" }),
+        makeRow({ id: "b6", ancoraggio: "Vuoto - Inesplorato" })
+      ]
+    });
+
+    const kpis = computeDashboardKPIs([acc1, acc2]);
+    expect(kpis.totalACV).toBe(145000);
+    expect(kpis.totalPotenziale).toBe(220000);
+    expect(kpis.churnRiskCount).toBe(1);
+    expect(kpis.churnRiskValue).toBe(85000);
+    expect(kpis.lineRiskCount).toBe(1);
+    expect(kpis.lineRiskValue).toBe(60000);
+    expect(kpis.activeAlertsCount).toBe(4);
+    expect(kpis.whitespacePipeline).toBe(20000 + 15000);
+    expect(kpis.whitespacePipeline).toBeLessThanOrEqual(kpis.totalPotenziale - kpis.totalACV);
+    expect(kpis.unexploredCount).toBe(7);
+    expect(kpis.directRefusalCount).toBe(1);
+    expect(kpis.comfortZoneIndex).toBe(Math.round((7 / 8) * 100));
+  });
+
+  it("whitespacePipeline <= totalPotenziale - totalACV invariant holds on DEMO_ACCOUNTS", () => {
+    const kpis = computeDashboardKPIs(DEMO_ACCOUNTS);
+    expect(kpis.whitespacePipeline).toBeLessThanOrEqual(kpis.totalPotenziale - kpis.totalACV);
+  });
+
+  it("daysToRenewal and getRenewalBadgeInfo classify urgency buckets", () => {
+    expect(daysToRenewal({ dataScadenzaContratto: "2026-12-01" }, "2026-12-05")).toBe(-4);
+    expect(daysToRenewal({ dataScadenzaContratto: "2027-01-04" }, "2026-12-05")).toBe(30);
+    expect(daysToRenewal({ dataScadenzaContratto: "2027-04-04" }, "2026-12-05")).toBe(120);
+    expect(daysToRenewal({}, "2026-12-05")).toBeNull();
+
+    expect(getRenewalBadgeInfo(-4, "2026-12-01").status).toBe("expired");
+    expect(getRenewalBadgeInfo(30, "2027-01-04").status).toBe("critical");
+    expect(getRenewalBadgeInfo(120, "2027-04-04").status).toBe("expiring");
+    expect(getRenewalBadgeInfo(250, "2027-08-12").status).toBe("normal");
+    expect(getRenewalBadgeInfo(null, "").status).toBe("unknown");
+  });
+
+  it("createSnapshotObject and computeSnapshotDelta compute accurate deltas", () => {
+    const baseKpis = computeDashboardKPIs(DEMO_ACCOUNTS);
+    expect(computeSnapshotDelta(baseKpis, [])).toEqual({ hasSnapshot: false });
+
+    const snap = createSnapshotObject(DEMO_ACCOUNTS, baseKpis, 1700000000000);
+    const updatedKpis = {
+      ...baseKpis,
+      totalACV: baseKpis.totalACV + 10000,
+      avgSoW: baseKpis.avgSoW + 2.5,
+      churnRiskValue: baseKpis.churnRiskValue - 5000,
+      whitespacePipeline: baseKpis.whitespacePipeline + 3000,
+      comfortZoneIndex: baseKpis.comfortZoneIndex - 4
+    };
+
+    const delta = computeSnapshotDelta(updatedKpis, [snap]);
+    expect(delta.hasSnapshot).toBe(true);
+    expect(delta.deltaACV).toBe(10000);
+    expect(delta.deltaChurn).toBe(-5000);
+    expect(delta.deltaWhitespace).toBe(3000);
+    expect(delta.deltaComfort).toBe(-4);
+  });
+
+  it("computeSidebarCounts and computeChartData produce expected structures", () => {
+    const sidebar = computeSidebarCounts(DEMO_ACCOUNTS, DEMO_ACCOUNTS.slice(0, 2));
+    expect(sidebar.tab2Count).toBe(2);
+    expect(
+      sidebar.panierCounts.revenue + sidebar.panierCounts.scadenza6Mesi + sidebar.panierCounts.sleeping
+    ).toBe(DEMO_ACCOUNTS.length);
+
+    const charts = computeChartData(DEMO_ACCOUNTS);
+    expect(charts.presidio.labels.length).toBe(6);
+    expect(charts.bubbles.length).toBe(DEMO_ACCOUNTS.length);
+    for (const b of charts.bubbles) {
+      expect(b.r).toBeGreaterThanOrEqual(6);
+      expect(b.r).toBeLessThanOrEqual(22);
+      expect(b.y).toBeGreaterThanOrEqual(1);
+      expect(b.y).toBeLessThanOrEqual(10);
+    }
+    expect(charts.kamGaps.labels).toEqual(KAM_OWNERS);
+    expect(charts.shadowShare.length).toBe(4);
+    expect(charts.shadowShare.reduce((a, b) => a + b, 0)).toBe(DEMO_ACCOUNTS.length * 6);
+  });
+});
+
+// ============================================================================
+// 2. DIAGNOSIS ENGINE (all 6 priorities + Strategic Advisor + Refusal)
+// ============================================================================
+describe("Diagnosis Engine", () => {
+  it("Priority 1 CHURN_RISK (both L3 states, beats GATEKEEPER)", () => {
+    const acc = makeAccount();
+    const r1 = makeRow({ presidioAttuale: "Proprietario - Avanzato", ancoraggio: "Solo L3 - Inesplorato sopra" });
+    const r2 = makeRow({ presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "Solo L3 - Bloccati dal contatto" });
+
+    const d1 = computeRowDiagnosis(r1, acc);
+    const d2 = computeRowDiagnosis(r2, acc);
+    expect(d1.code).toBe("CHURN_RISK");
+    expect(d1.level).toBe("danger");
+    expect(d1.label).toBe("🚨 ALLARME CHURN");
+    expect(d2.code).toBe("CHURN_RISK");
+  });
+
+  it("Priority 2 UPSELL_READY (only Base/Parziale + L1/L2)", () => {
+    const acc = makeAccount();
+    const dL1 = computeRowDiagnosis(
+      makeRow({ presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "L1 Attivo (C-Level)" }),
+      acc
+    );
+    const dL2 = computeRowDiagnosis(
+      makeRow({ presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "L2 Attivo (Decision Maker)" }),
+      acc
+    );
+    const dAdv = computeRowDiagnosis(
+      makeRow({ presidioAttuale: "Proprietario - Avanzato", ancoraggio: "L1 Attivo (C-Level)" }),
+      acc
+    );
+
+    expect(dL1.code).toBe("UPSELL_READY");
+    expect(dL1.level).toBe("success");
+    expect(dL1.label).toBe("📈 UPSELL VELOCE");
+    expect(dL2.code).toBe("UPSELL_READY");
+    expect(dAdv.code).toBe("STANDARD");
+  });
+
+  it("Priority 3 WARM_CROSS_SELL (requires other row Sponsor/Pivot)", () => {
+    const sponsorRow = makeRow({
+      id: "nc_sponsor",
+      name: "2. Sales & Marketing Growth",
+      qualitaPivot: "⭐ Sponsor / Pivot"
+    });
+    const targetRow = makeRow({
+      id: "nc_target",
+      name: "4. ESG & Filiera",
+      systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)",
+      ancoraggio: "Vuoto - Inesplorato",
+      presidioAttuale: "Scoperto"
+    });
+
+    const accWithSponsor = makeAccount({ needCenters: [sponsorRow, targetRow] });
+    const dWarm = computeRowDiagnosis(targetRow, accWithSponsor);
+    expect(dWarm.code).toBe("WARM_CROSS_SELL");
+    expect(dWarm.level).toBe("emerald");
+    expect(dWarm.label).toBe("🌉 WARM INTRO");
+    expect(dWarm.advice).toContain("2. Sales & Marketing Growth");
+
+    const selfSponsor = makeRow({ ...targetRow, qualitaPivot: "⭐ Sponsor / Pivot" });
+    const accNoOtherSponsor = makeAccount({ needCenters: [selfSponsor] });
+    expect(computeRowDiagnosis(selfSponsor, accNoOtherSponsor).code).toBe("STANDARD");
+  });
+
+  it("Priority 4 GATEKEEPER (non-Proprietario + Solo L3 Bloccati, beats DISPLACEMENT)", () => {
+    const acc = makeAccount();
+    const rowCompBlocked = makeRow({
+      presidioAttuale: "Competitor",
+      ancoraggio: "Solo L3 - Bloccati dal contatto"
+    });
+    const d = computeRowDiagnosis(rowCompBlocked, acc);
+    expect(d.code).toBe("GATEKEEPER");
+    expect(d.level).toBe("warning");
+    expect(d.label).toBe("⚠️ FALSO MURO L3");
+  });
+
+  it("Priority 5 DISPLACEMENT (Competitor not L3-blocked)", () => {
+    const acc = makeAccount();
+    const rowComp = makeRow({
+      presidioAttuale: "Competitor",
+      ancoraggio: "Vuoto - Inesplorato"
+    });
+    const d = computeRowDiagnosis(rowComp, acc);
+    expect(d.code).toBe("DISPLACEMENT");
+    expect(d.level).toBe("purple");
+    expect(d.label).toBe("⚔️ ATTACCO COMPETITOR");
+  });
+
+  it("Priority 6 STANDARD fallback", () => {
+    const acc = makeAccount();
+    const rowStd = makeRow({
+      presidioAttuale: "In-House / Excel",
+      ancoraggio: "Vuoto - Inesplorato",
+      systemTrigger: "⚪ Standard"
+    });
+    const d = computeRowDiagnosis(rowStd, acc);
+    expect(d.code).toBe("STANDARD");
+    expect(d.level).toBe("slate");
+    expect(d.label).toBe("⚪ STANDARD");
+  });
+
+  it("generateStrategicAdvisorPoints evaluates all 5 conditions accurately", () => {
+    const complexAcc = makeAccount({
+      panierType: "Sleeping Giant",
+      acvAttuale: 15000,
+      potenzialeStimato: 150000,
+      dataScadenzaContratto: "2026-11-30",
+      clusterAteco: "Chimico-Farmaceutico",
+      needCenters: [
+        makeRow({ id: "c1", name: "1. Credit & Risk", presidioAttuale: "Proprietario - Base/Parziale", ancoraggio: "Solo L3 - Inesplorato sopra" }),
+        makeRow({ id: "c2", name: "2. Sales & Marketing Growth", qualitaPivot: "⭐ Sponsor / Pivot" }),
+        makeRow({ id: "c3", name: "3. Compliance & AML", presidioAttuale: "Competitor", ancoraggio: "Vuoto - Inesplorato" }),
+        makeRow({ id: "c4", name: "4. ESG & Filiera", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", ancoraggio: "Vuoto - Inesplorato", presidioAttuale: "Scoperto" }),
+        makeRow({ id: "c5", name: "5. Debt Collection & NPL" }),
+        makeRow({ id: "c6", name: "6. Finanza Agevolata" })
+      ]
+    });
+
+    const pts = generateStrategicAdvisorPoints(complexAcc);
+    const types = pts.map((p) => p.type);
+    expect(types).toContain("danger");
+    expect(types).toContain("emerald");
+    expect(types).toContain("success");
+    expect(types).toContain("purple");
+    expect(types).not.toContain("slate");
+
+    const noSponsorAcc = makeAccount({
+      panierType: "Top 10 Revenue",
+      acvAttuale: 60000,
+      potenzialeStimato: 100000,
+      needCenters: [
+        makeRow({ id: "n1", name: "1. Credit & Risk", presidioAttuale: "Proprietario - Avanzato", ancoraggio: "L1 Attivo (C-Level)" }),
+        makeRow({ id: "n2", name: "4. ESG & Filiera", systemTrigger: "🔥 ALTO POTENZIALE (Alert Radar)", presidioAttuale: "In-House / Excel", ancoraggio: "L2 Attivo (Decision Maker)" })
+      ]
+    });
+    const pts3B = generateStrategicAdvisorPoints(noSponsorAcc);
+    expect(pts3B).toHaveLength(1);
+    expect(pts3B[0].type).toBe("warning");
+
+    const regularAcc = makeAccount({
+      panierType: "Top 10 Revenue",
+      acvAttuale: 80000,
+      potenzialeStimato: 100000
+    });
+    const pts5 = generateStrategicAdvisorPoints(regularAcc);
+    expect(pts5).toHaveLength(1);
+    expect(pts5[0].type).toBe("slate");
+  });
+
+  it("isMissingRefusalDetail triggers only on Vuoto - Rifiuto Diretto without barrieraLeva", () => {
+    expect(isMissingRefusalDetail(makeRow({ ancoraggio: "Vuoto - Rifiuto Diretto", barrieraLeva: "" }))).toBe(true);
+    expect(isMissingRefusalDetail(makeRow({ ancoraggio: "Vuoto - Rifiuto Diretto", barrieraLeva: "   " }))).toBe(true);
+    expect(isMissingRefusalDetail(makeRow({ ancoraggio: "Vuoto - Rifiuto Diretto", barrieraLeva: null }))).toBe(true);
+    expect(isMissingRefusalDetail(makeRow({ ancoraggio: "Vuoto - Rifiuto Diretto", barrieraLeva: "CFO contrario" }))).toBe(false);
+    expect(isMissingRefusalDetail(makeRow({ ancoraggio: "Vuoto - Inesplorato", barrieraLeva: "" }))).toBe(false);
+  });
+});
+
+// ============================================================================
+// 3. SCHEMA VALIDATION OF 8 DEMO ACCOUNTS & 6 BATTLECARDS
+// ============================================================================
+describe("SSOT Schema Conformity", () => {
+  it("all 8 DEMO_ACCOUNTS and 6 BATTLECARDS conform to shared_state/schemas/account_schema.json", () => {
+    const defs = accountSchema.$defs;
+
+    expect(DEMO_ACCOUNTS.length).toBe(8);
+
+    const accReq = defs.Account.required;
+    const accProps = new Set(Object.keys(defs.Account.properties));
+    const ncReq = defs.NeedCenter.required;
+    const ncProps = new Set(Object.keys(defs.NeedCenter.properties));
+
+    const idRegex = new RegExp(defs.Account.properties.id.pattern);
+    const pivaRegex = new RegExp(defs.Account.properties.piva.pattern);
+    const dateRegex = new RegExp(defs.Account.properties.dataScadenzaContratto.pattern);
+    const actionDateRegex = new RegExp(defs.NeedCenter.properties.dataScadenzaAzione.pattern);
+
+    for (const acc of DEMO_ACCOUNTS) {
+      for (const req of accReq) {
+        expect(req in acc).toBe(true);
+      }
+      for (const key of Object.keys(acc)) {
+        expect(accProps.has(key)).toBe(true);
+      }
+
+      expect(acc.id).toMatch(idRegex);
+      expect(typeof acc.accountName).toBe("string");
+      expect(acc.accountName.length).toBeGreaterThanOrEqual(1);
+      expect(acc.piva).toMatch(pivaRegex);
+      expect(defs.KamOwner.enum).toContain(acc.kamOwner);
+      expect(defs.ClusterAteco.enum).toContain(acc.clusterAteco);
+      expect(defs.PanierType.enum).toContain(acc.panierType);
+      expect(typeof acc.fatturatoNum).toBe("number");
+      expect(acc.fatturatoNum).toBeGreaterThanOrEqual(0);
+      expect(typeof acc.acvAttuale).toBe("number");
+      expect(acc.acvAttuale).toBeGreaterThanOrEqual(0);
+      expect(typeof acc.potenzialeStimato).toBe("number");
+      expect(acc.potenzialeStimato).toBeGreaterThan(0);
+      expect(acc.dataScadenzaContratto).toMatch(dateRegex);
+      expect(Number.isInteger(acc.dipendenti)).toBe(true);
+      expect(acc.dipendenti).toBeGreaterThanOrEqual(0);
+
+      expect(acc.needCenters.length).toBe(6);
+      acc.needCenters.forEach((nc, idx) => {
+        for (const req of ncReq) {
+          expect(req in nc).toBe(true);
+        }
+        for (const key of Object.keys(nc)) {
+          expect(ncProps.has(key)).toBe(true);
+        }
+        expect(nc.name).toBe(defs.NeedCenterName.enum[idx]);
+        expect(defs.SystemTrigger.enum).toContain(nc.systemTrigger);
+        expect(defs.Ancoraggio.enum).toContain(nc.ancoraggio);
+        expect(defs.QualitaPivot.enum).toContain(nc.qualitaPivot);
+        expect(defs.StatoNeed.enum).toContain(nc.statoNeed);
+        expect(defs.PresidioAttuale.enum).toContain(nc.presidioAttuale);
+        expect(defs.TipoMossa.enum).toContain(nc.tipoMossa);
+        expect(nc.dataScadenzaAzione).toMatch(actionDateRegex);
+        expect(typeof nc.completata).toBe("boolean");
+      });
+    }
+
+    expect(Object.keys(BATTLECARDS).length).toBe(6);
+    for (const cluster of defs.ClusterAteco.enum) {
+      const bc = (BATTLECARDS as Record<string, any>)[cluster];
+      expect(bc).toBeDefined();
+      for (const req of defs.Battlecard.required) {
+        expect(typeof bc[req]).toBe("string");
+        expect(bc[req].length).toBeGreaterThanOrEqual(1);
+      }
+    }
+  });
+});
+
+// ============================================================================
+// 4. STORE (createNewAccountObject, filterAccounts, validateImportedAccounts)
+// ============================================================================
+describe("Store Engine", () => {
+  it("createNewAccountObject, filterAccounts, and validateImportedAccounts follow SSOT defaults", () => {
+    const newAcc = createNewAccountObject(
+      {
+        accountName: "Nuova Azienda Srl",
+        piva: "IT99999999999",
+        kamOwner: "Laura Bianchi",
+        clusterAteco: "Servizi & Tech B2B",
+        panierType: "Sleeping Giant",
+        acvAttuale: 10000,
+        potenzialeStimato: 90000
+      },
+      1700000000000
+    );
+    expect(newAcc.id).toBe("acc_1700000000000");
+    expect(newAcc.fatturatoAzienda).toBe("50M €");
+    expect(newAcc.dataScadenzaContratto).toBe("2027-01-31");
+    expect(newAcc.dipendenti).toBe(150);
+    expect(newAcc.citta).toBe("Milano (MI)");
+    expect(newAcc.needCenters.length).toBe(6);
+    expect(newAcc.needCenters[0].presidioAttuale).toBe("Proprietario - Base/Parziale");
+    expect(newAcc.needCenters[0].ancoraggio).toBe("Solo L3 - Inesplorato sopra");
+    expect(newAcc.needCenters[3].systemTrigger).toBe("🔥 ALTO POTENZIALE (Alert Radar)");
+
+    const filtered = filterAccounts(DEMO_ACCOUNTS, { search: "rossi", kam: "ALL", panier: "ALL", cluster: "ALL" });
+    expect(filtered.length).toBeGreaterThanOrEqual(1);
+
+    expect(validateImportedAccounts(DEMO_ACCOUNTS).valid).toBe(true);
+    expect(validateImportedAccounts({ accounts: DEMO_ACCOUNTS }).valid).toBe(true);
+    expect(validateImportedAccounts([]).valid).toBe(false);
+    expect(validateImportedAccounts({ accounts: [{ id: "x", accountName: "y", needCenters: [] }] }).valid).toBe(false);
+    expect(validateImportedAccounts(null).valid).toBe(false);
+  });
+});
+
+// ============================================================================
+// 5. SALESIA AI ENGINE
+// ============================================================================
+describe("Salesia AI Engine", () => {
+  it("classifySalesiaIntent distinguishes verbatim field notes from chat Q&A", () => {
+    expect(classifySalesiaIntent("Quali account sono a rischio churn?", DEMO_ACCOUNTS)).toBe("chat");
+    expect(
+      classifySalesiaIntent(
+        "Ho parlato con il CFO di Rossi Meccanica su ESG & Filiera: urgenza CSRD, attualmente usano Excel.",
+        DEMO_ACCOUNTS
+      )
+    ).toBe("verbatim");
+  });
+
+  it("extractSalesiaUpdate & applySalesiaPatch extract and merge fields accurately", () => {
+    const cloned = JSON.parse(JSON.stringify(DEMO_ACCOUNTS));
+    const msg =
+      "Call con il CFO di Rossi Meccanica per ESG & Filiera: urgenza CSRD, usano In-House / Excel, è disponibile come sponsor.";
+    const ext = extractSalesiaUpdate(msg, cloned);
+
+    expect(ext.detected_is_verbatim).toBe(true);
+    expect(ext.account_id).toBe("acc_1");
+    expect(ext.need_center_name).toBe("4. ESG & Filiera");
+    expect(ext.ancoraggio).toBe("L1 Attivo (C-Level)");
+    expect(ext.presidioAttuale).toBe("In-House / Excel");
+    expect(ext.statoNeed).toBe("1. Progetto Aperto / Urgenza");
+    expect(ext.confidence).toBeGreaterThanOrEqual(0.8);
+
+    const res = applySalesiaPatch(cloned, ext);
+    expect(res.updated).toBe(true);
+    expect(res.needCenter.ancoraggio).toBe("L1 Attivo (C-Level)");
+    expect(res.needCenter.presidioAttuale).toBe("In-House / Excel");
+  });
+
+  it("Verdi Gioiello SpA new account candidate, Collection & L2 extraction (no fallback to accounts[0])", () => {
+    const msg =
+      "Ho parlato con il Direttore vendite di Verdi Gioiello SpA su Collection: urgenza per problemi di cashflow, proposto demo e benchmark 2026-12-30.";
+    const ext = extractSalesiaUpdate(msg, DEMO_ACCOUNTS, "acc_1");
+
+    expect(ext.detected_is_verbatim).toBe(true);
+    expect(ext.account_id).toBeNull();
+    expect(ext.isNewAccountCandidate).toBe(true);
+    expect(ext.proposedAccountName).toBe("Verdi Gioiello SpA");
+    expect(ext.need_center_name).toBe("5. Debt Collection & NPL");
+    expect(ext.ancoraggio).toBe("L2 Attivo (Decision Maker)");
+    expect(ext.statoNeed).toBe("1. Progetto Aperto / Urgenza");
+    expect(ext.dataScadenzaAzione).toBe("2026-12-30");
+    expect((ext.prossimaAzione || "").toLowerCase()).toContain("proposto demo e benchmark");
+  });
+
+  it("generateSalesiaChatReply answers churn, sponsor, priorities, brief, and competitor queries", () => {
+    const churnReply = generateSalesiaChatReply("Quali account hanno rischio churn?", DEMO_ACCOUNTS, BATTLECARDS);
+    expect(churnReply).toContain("CHURN_RISK");
+
+    const sponsorReply = generateSalesiaChatReply("Chi ha uno sponsor attivo?", DEMO_ACCOUNTS, BATTLECARDS);
+    expect(sponsorReply).toContain("Sponsor / Pivot");
+
+    const priorityReply = generateSalesiaChatReply("Chi devo chiamare oggi? Quali sono le priorità?", DEMO_ACCOUNTS, BATTLECARDS);
+    expect(priorityReply.length).toBeGreaterThan(50);
+    expect(priorityReply).not.toContain("Puoi chiedermi dei rischi churn");
+
+    const briefReply = generateSalesiaChatReply("Fammi un brief su Rossi Meccanica", DEMO_ACCOUNTS, BATTLECARDS);
+    expect(briefReply).toContain("Rossi Meccanica SpA");
+
+    const compReply = generateSalesiaChatReply("Dove abbiamo competitor in portafoglio?", DEMO_ACCOUNTS, BATTLECARDS);
+    expect(compReply.toLowerCase()).toContain("competitor");
+  });
+
+  it("processSalesiaMessage async falls back silently to local deterministic engine", async () => {
+    const verbatimMsg = "Call con il CFO di Rossi Meccanica per ESG & Filiera: urgenza CSRD, usano Excel.";
+    const res = await processSalesiaMessage(verbatimMsg, DEMO_ACCOUNTS, null, BATTLECARDS);
+    expect(res.intent).toBe("verbatim");
+    expect(res.extraction.account_id).toBe("acc_1");
+    expect(res.extraction.need_center_name).toBe("4. ESG & Filiera");
+  });
+});
+
+// ============================================================================
+// 6. SUPABASE MAPPERS
+// ============================================================================
+describe("Supabase Mappers", () => {
+  it("camelCase <-> snake_case round-trips align with Postgres schema", () => {
+    expect(SUPABASE_CONFIG.anonJwt.split(".").length).toBe(3);
+    expect(SUPABASE_CONFIG.anonJwt).not.toBe(SUPABASE_CONFIG.publishableKey);
+
+    const acc = DEMO_ACCOUNTS[0];
+    const dbAcc = mapAccountToDb(acc);
+    const dbNcs = acc.needCenters.map((nc, idx) => mapNeedCenterToDb(nc, acc.id, idx));
+
+    expect(dbNcs.map((n) => n.position)).toEqual([1, 2, 3, 4, 5, 6]);
+    const emptyDateNc = mapNeedCenterToDb({ ...acc.needCenters[0], dataScadenzaAzione: "" }, acc.id, 0);
+    expect(emptyDateNc.data_scadenza_azione).toBeNull();
+
+    const roundTripAcc = mapDbToAccount(dbAcc, [...dbNcs].reverse());
+    expect(roundTripAcc.id).toBe(acc.id);
+    expect(roundTripAcc.accountName).toBe(acc.accountName);
+    expect(roundTripAcc.needCenters.length).toBe(6);
+    expect(roundTripAcc.needCenters.map((n) => n.name)).toEqual(acc.needCenters.map((n) => n.name));
+
+    const ncRt = mapDbToNeedCenter(dbNcs[0]);
+    expect(ncRt.id).toBe(acc.needCenters[0].id);
+    expect(ncRt.position).toBe(1);
+
+    const snap = createSnapshotObject(DEMO_ACCOUNTS, computeDashboardKPIs(DEMO_ACCOUNTS), 1700000000000);
+    const dbSnap = mapSnapshotToDb(snap);
+    expect("id" in dbSnap).toBe(false);
+    expect(dbSnap.snapshot_date).toBe(snap.dateISO);
+    const rtSnap = mapDbToSnapshot({ ...dbSnap, id: 42 });
+    expect(rtSnap.id).toBe("42");
+    expect(rtSnap.dateISO).toBe(snap.dateISO);
+    expect(rtSnap.totalACV).toBe(snap.totalACV);
+
+    const dbInter = mapSalesiaInteractionToDb({
+      kam_name: "Marco Rossi",
+      verbatim_text: "Test verbatim",
+      detected_is_verbatim: true,
+      account_id: "acc_1",
+      need_center_id: "acc_1_nc_4",
+      encoded_patch: { ancoraggio: "L1 Attivo (C-Level)" },
+      confidence: 0.9,
+      applied: true,
+      assistant_reply: "Ok"
+    });
+    expect("id" in dbInter).toBe(false);
+    expect(dbInter.verbatim_text).toBe("Test verbatim");
+    expect(dbInter.detected_is_verbatim).toBe(true);
+    expect(dbInter.applied).toBe(true);
+  });
+});

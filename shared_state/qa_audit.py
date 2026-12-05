@@ -142,62 +142,81 @@ def audit_ssot(res: AuditResult) -> dict:
 
 def audit_dist(res: AuditResult, schema: dict, require_dist: bool) -> None:
     if not DIST_HTML.is_file():
-        msg = f"Standalone build not found at {DIST_HTML.relative_to(ROOT)}"
+        msg = f"Vite build not found at {DIST_HTML.relative_to(ROOT)}"
         if require_dist:
             res.fail(msg)
         else:
-            res.warn(msg + " (run again with --require-dist after WBS-07)")
+            res.warn(msg + " (run again with --require-dist after npm run build)")
         return
 
     html = DIST_HTML.read_text(encoding="utf-8")
-    res.ok(f"Found standalone build ({len(html):,} chars)")
+    res.ok(f"Found Vite dist/index.html ({len(html):,} chars)")
 
-    # Check no unresolved local script/link references
+    assets_dir = APPS_RADAR / "dist" / "assets"
+    js_files = sorted(assets_dir.glob("*.js")) if assets_dir.is_dir() else []
+    css_files = sorted(assets_dir.glob("*.css")) if assets_dir.is_dir() else []
+
+    if not js_files:
+        res.fail("Vite build missing compiled JS bundle in apps/radar/dist/assets/*.js")
+    else:
+        res.ok(f"Found {len(js_files)} compiled JS bundle(s) in dist/assets/")
+
+    if not css_files:
+        res.fail("Vite build missing compiled CSS bundle in apps/radar/dist/assets/*.css")
+    else:
+        res.ok(f"Found {len(css_files)} compiled CSS bundle(s) in dist/assets/")
+
+    # Verify dist/index.html references existing ./assets/* files (no broken local refs)
     local_refs = re.findall(
         r"""<(?:script|link)\b[^>]*(?:src|href)=["'](?!https?://|data:|#)([^"']+)["']""",
         html,
         flags=re.IGNORECASE,
     )
-    if local_refs:
-        res.fail(f"Standalone dist/index.html has local external asset refs: {local_refs}")
+    missing_refs = [ref for ref in local_refs if not (APPS_RADAR / "dist" / ref.lstrip("./")).is_file()]
+    if missing_refs:
+        res.fail(f"dist/index.html references missing local assets: {missing_refs}")
     else:
-        res.ok("dist/index.html has zero local external script/link dependencies")
+        res.ok("dist/index.html all local Vite asset references resolve on disk")
 
-    # Check required tokens in standalone HTML
+    js_bundle = "\n".join(p.read_text(encoding="utf-8") for p in js_files)
+    css_bundle = "\n".join(p.read_text(encoding="utf-8") for p in css_files)
+    combined_bundle = "\n".join([html, js_bundle, css_bundle])
+
+    # Check required tokens across compiled Vite bundle (HTML + JS + CSS)
     required_tokens: List[Tuple[str, str]] = [
-        ("Chart.js 4.4.1 CDN", "chart.js@4.4.1"),
-        ("Tailwind CDN", "cdn.tailwindcss.com"),
-        ("Lucide CDN", "lucide"),
         ("Google Fonts Inter", "Inter"),
         ("Google Fonts JetBrains Mono", "JetBrains Mono"),
         ("localStorage accounts key", "radar_intelligence_accounts_v2"),
+        ("localStorage snapshots key", "radar_intelligence_snapshots_v1"),
         ("localStorage theme key", "radar_theme"),
         ("computeRowDiagnosis", "computeRowDiagnosis"),
         ("generateStrategicAdvisorPoints", "generateStrategicAdvisorPoints"),
-        ("Refusal validation", "Chi ha detto no?"),
-        ("jumpToAccount", "jumpToAccount"),
+        ("isMissingRefusalDetail", "isMissingRefusalDetail"),
+        ("Supabase URL", "joozsepyztpjmibwgyyb.supabase.co"),
+        ("Salesia interactions table", "salesia_interactions"),
+        ("Salva Snapshot UI", "Salva Snapshot"),
         ("Print stylesheet", "@media print"),
         ("Default dark class", 'class="dark"'),
     ]
     for label, token in required_tokens:
-        if token in html:
-            res.ok(f"dist/index.html contains {label} ({token})")
+        if token in combined_bundle:
+            res.ok(f"Vite dist bundle contains {label} ({token})")
         else:
-            res.fail(f"dist/index.html missing {label} ({token})")
+            res.fail(f"Vite dist bundle missing {label} ({token})")
 
-    # Check all 6 NeedCenter names and 6 Cluster names appear in dist/index.html
+    # Check all 6 NeedCenter names and 6 Cluster names appear in compiled JS bundle
     defs = schema.get("$defs", {})
     for nc_name in defs.get("NeedCenterName", {}).get("enum", []):
-        if nc_name in html:
-            res.ok(f"dist/index.html contains NeedCenter '{nc_name}'")
+        if nc_name in js_bundle:
+            res.ok(f"Vite JS bundle contains NeedCenter '{nc_name}'")
         else:
-            res.fail(f"dist/index.html missing NeedCenter '{nc_name}'")
+            res.fail(f"Vite JS bundle missing NeedCenter '{nc_name}'")
 
     for cluster_name in defs.get("ClusterAteco", {}).get("enum", []):
-        if cluster_name in html:
-            res.ok(f"dist/index.html contains Cluster '{cluster_name}'")
+        if cluster_name in js_bundle:
+            res.ok(f"Vite JS bundle contains Cluster '{cluster_name}'")
         else:
-            res.fail(f"dist/index.html missing Cluster '{cluster_name}'")
+            res.fail(f"Vite JS bundle missing Cluster '{cluster_name}'")
 
 
 def main() -> int:
