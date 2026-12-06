@@ -77,7 +77,7 @@ Struttura responsive con `min-h-[100dvh]`, zero overflow orizzontale e touch tar
 ### 3.4 `SalesiaCopilot` (Assistente AI & Voice Verbatim)
 - **Zero Impostazioni LLM in UI:** nessuna API key, nessun selettore provider o pannello tecnico esposto all'utente.
 - **Voice Verbatim (`it-IT`):** pulsante microfono integrato basato su Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`, `lang = "it-IT"`) per dettare note dal campo direttamente nell'input bar.
-- **Card Verbatim Editabile:** quando `detected_is_verbatim === true`, mostra una card compatta con campi modificabili manualmente prima della conferma (`account`, `needCenter`, `ancoraggio`, `qualitaPivot`, `statoNeed`, `presidioAttuale`, `barrieraLeva`, `tipoMossa`, `prossimaAzione`, `dataScadenzaAzione`), badge `Confidence %` e pulsante `"Applica su Matrice & Supabase"`.
+- **Card Verbatim Editabile:** quando `detected_is_verbatim === true`, mostra una card compatta con campi modificabili manualmente prima della conferma (`account`, `needCenter`, `ancoraggio`, `qualitaPivot`, `statoNeed`, `presidioAttuale`, `barrieraLeva`, `tipoMossa`, `prossimaAzione`, `dataScadenzaAzione`), badge `Confidence %` e pulsante `"Applica su Matrice"`.
 - **Formatter Markdown:** rendering pulito di grassetti, elenchi puntati, intestazioni e separatori nelle risposte strategiche di Salesia.
 
 ### 3.5 `BattlecardsView` (Battlecard di Settore)

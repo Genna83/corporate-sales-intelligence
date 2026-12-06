@@ -33,15 +33,21 @@ Per rispettare i limiti di payload/latenza e massimizzare la qualità del contes
 1. **`verbatim` (Resoconto / Nota sul Campo & Voice Verbatim):**
    - **Input Testuale o Vocale:** il KAM può digitare o dettare note sul campo tramite **Voice Verbatim (`it-IT`)** integrato in `SalesiaCopilot.tsx` (Web Speech API `SpeechRecognition` / `webkitSpeechRecognition`, `lang = "it-IT"`).
    - **Estrazione Strutturata & Rilevamento Nuovo Account:** estrae i campi `NeedCenter` conformi a `account_schema.json` (o segnala `is_new_account: true` + `proposed_account_name` se l'azienda citata non esiste in portafoglio).
-   - **Card Verbatim Editabile:** la UI mostra una card di riepilogo con `confidence` in cui il KAM può rifinire/modificare ogni campo estratto prima di confermare con 1 click `"Applica su Matrice & Supabase"`.
+   - **Card Verbatim Editabile:** la UI mostra una card di riepilogo con `confidence` in cui il KAM può rifinire/modificare ogni campo estratto prima di confermare con 1 click `"Applica su Matrice"`.
 
 2. **`chat` (Chat Strategica / Q&A / Pre-Call Brief & Email Executive):**
    - Risponde a domande di portafoglio, richieste di coaching, generazione di **Pre-Call Brief** o **Email Executive** (attivabili anche con bottoni 1-click da `AccountDetail`), formattando l'output con **formatter Markdown** dedicato.
+   - **Meta-domande esplicative & `chatHistory`:** per domande sul comportamento di Salesia o richieste di chiarimento (es. *"Come mai non hai generato un'evolutiva?"*), utilizza il contesto della conversazione (`chatHistory`) per fornire una risposta `assistant_reply` in italiano business chiaro e trasparente (spiegando come aprire un'evolutiva o invitando a descrivere il miglioramento), evitando qualsiasi gergo tecnico interno (prompt, regex, codici enum).
 
 3. **`support` (Segnalazione Bug / Richiesta Evolutiva):**
-   - Attivato quando il KAM segnala un bug/anomalia UI o dati (es. *"non riesco a ricercare per partita iva"*, *"errore"*, *"non funziona"*) oppure propone un'evolutiva/miglioria (es. *"vorrei esportare..."*, *"aggiungere..."*).
-   - `salesia-llm` (o il fallback locale `detectSupportIntent` / `extractSupportTicket`) classifica automaticamente `ticket_type` (`"bug" | "enhancement"`), `ticket_severity` (`"low" | "medium" | "high" | "critical"`), `ticket_area` (`"search" | "ui_mobile" | "salesia" | "data_sync" | "radar" | "other"`), `ticket_title`, `ticket_description` e `topic_tags`.
-   - `assistant_reply` conferma la presa in carico e la classificazione (Bug vs Evolutiva) rimandando al tab **Segnalazioni**, dove viene creato il `SupportTicket` (`TKT-...`) in stato `open`.
+   - Attivato quando il KAM segnala un bug/anomalia UI o dati (es. *"non riesco a ricercare per partita iva"*, *"errore"*, *"non funziona"*) oppure propone un'evolutiva/miglioria azionabile (es. *"vorrei esportare..."*, *"aggiungere..."*).
+   - `salesia-llm` (o il fallback locale `detectSupportIntent` / `extractSupportTicket`) classifica automaticamente `ticket_type` (`"bug" | "enhancement"`), `ticket_severity` (`"low" | "medium" | "high" | "critical"`), `ticket_area` (`"search" | "ui_mobile" | "salesia" | "data_sync" | "radar" | "other"`), `ticket_title`, `ticket_description` e `topic_tags`, formulando titolo e descrizione chiari e contestuali (mai un titolo grezzo con la sola meta-domanda).
+   - `assistant_reply` conferma la presa in carico e la classificazione (Bug vs Evolutiva) rimandando al tab **Segnalazioni**, dove viene creato il `SupportTicket` (`TKT-...`) in stato `open`, evitando di esporre al KAM codici enum tecnici interni (es. `ui_mobile`, `data_sync`).
+
+4. **Regole Vincolanti di Disambiguazione (`verbatim` vs `support` vs `chat`):**
+   - **Zero falsi positivi `verbatim`:** richieste tecniche, navigazionali, di supporto, segnalazioni bug/evolutive o meta-domande su Salesia non devono **mai** produrre `intent: "verbatim"` né agganciare `account_id` (né in `salesia-llm/index.ts` né nel fallback `apps/radar/src/engine/salesia.ts`).
+   - **Invariante `extraction: null`:** quando `intent !== "verbatim"` (`"chat"` o `"support"`), il payload deve mantenere obbligatoriamente `detected_is_verbatim: false` e `extraction: null` per impedire patch o creazioni account non intenzionali.
+   - **Sicurezza pattern matching:** nel fallback deterministico (`detectSupportIntent`, `classifySalesiaIntent`), le regole di disambiguazione devono precedere i match su parole chiave generiche (es. meta-domande esplicative vs segnalazioni azionabili) ed evitare regex con backtracking complesso (rischio ReDoS).
 
 ---
 
@@ -83,6 +89,7 @@ Per rispettare i limiti di payload/latenza e massimizzare la qualità del contes
 
 1. **Creazione Automatica da Chat (`intent === "support"`):**
    - Campi `support_tickets`: `id`, `ticket_code` (`TKT-...`), `type` (`'bug' | 'enhancement'`), `severity` (`'low' | 'medium' | 'high' | 'critical'`), `area` (`'search' | 'ui_mobile' | 'salesia' | 'data_sync' | 'radar' | 'other'`), `title`, `description`, `source_message`, `status` (default `'open'`), `l2_feedback`, `resolution_action`, `created_by` (default `'KAM'`), `created_at`, `updated_at`.
+   - **Validazione Enum Lato Client (`processSalesiaMessage`):** prima del salvataggio su `support_tickets`, `apps/radar/src/engine/salesia.ts` deve validare esplicitamente `ticket_type` (`'bug' | 'enhancement'`, fallback `'bug'`/`'enhancement'` dal classificatore locale), `ticket_severity` (`'low' | 'medium' | 'high' | 'critical'`, fallback `'medium'`) e `ticket_area` (`'search' | 'ui_mobile' | 'salesia' | 'data_sync' | 'radar' | 'other'`, fallback `'other'`) contro le allowlist ammesse, impedendo valori arbitrari provenienti da output LLM.
    - Audit trail su `support_ticket_events`: `id`, `ticket_id` (FK cascade), `from_status`, `to_status`, `actor`, `note`, `created_at`.
 2. **Macchina a Stati (`open -> triaged -> in_progress -> resolved | wont_fix`):**
    - `open` → `triaged` | `in_progress` | `wont_fix`

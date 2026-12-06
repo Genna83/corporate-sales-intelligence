@@ -1,6 +1,10 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Account, SupportTicket, TicketEvent, TicketStatus } from "../types/domain";
-import { processSalesiaMessage } from "../engine/salesia";
+import {
+  processSalesiaMessage,
+  TICKET_AREA_LABELS,
+  TICKET_SEVERITY_LABELS
+} from "../engine/salesia";
 import {
   insertSalesiaInteractionToSupabase,
   fetchSupportTickets,
@@ -312,7 +316,7 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
               : m
           )
         );
-        onNotify?.("Estrazione applicata su Matrice & Supabase", "success");
+        onNotify?.("Estrazione applicata su Matrice", "success");
       } else {
         onNotify?.("Impossibile applicare l'estrazione: verifica Account e Centro di Bisogno", "error");
       }
@@ -347,7 +351,7 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
               : m
           )
         );
-        onNotify?.(`Account "${res.account.accountName}" creato e aggiornato su Supabase`, "success");
+        onNotify?.(`Account "${res.account.accountName}" creato e salvato in Portafoglio`, "success");
       } else {
         onNotify?.("Errore durante la creazione dell'account", "error");
       }
@@ -718,7 +722,8 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
                   </p>
                   <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                     <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Area: {m.ticket.area} · Priorità: {m.ticket.severity}
+                      Ambito: {TICKET_AREA_LABELS[m.ticket.area] || m.ticket.area} · Priorità:{" "}
+                      {TICKET_SEVERITY_LABELS[m.ticket.severity] || m.ticket.severity}
                     </span>
                     <button
                       type="button"
@@ -742,7 +747,7 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
                     {m.applied && (
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        ✓ Applicato su Matrice &amp; Supabase
+                        Applicato su Matrice
                       </span>
                     )}
                   </div>
@@ -890,7 +895,7 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
                         className="min-h-[40px] px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-700 disabled:opacity-50 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
                       >
                         <CheckCircle2 className="w-4 h-4" />
-                        {isApplying ? "Salvataggio..." : "Applica su Matrice & Supabase"}
+                        {isApplying ? "Salvataggio..." : "Applica su Matrice"}
                       </button>
                     )}
 
@@ -1072,7 +1077,8 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
                         </span>
                       </div>
                       <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        {t.area} · {t.severity}
+                        {TICKET_AREA_LABELS[t.area] || t.area} ·{" "}
+                        {TICKET_SEVERITY_LABELS[t.severity] || t.severity}
                       </span>
                     </div>
 

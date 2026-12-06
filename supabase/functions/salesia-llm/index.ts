@@ -143,16 +143,18 @@ ${dbContext}
 
 COMPITO:
 Analizza il messaggio del KAM (tenendo conto della chatHistory) e stabilisci in quale dei 3 intent ricade:
-1. UN VERBATIM COMMERCIALE (intent: "verbatim", detected_is_verbatim: true): il KAM sta riportando note di call, email, meeting, feedback o aggiornamenti su un cliente/need center. Estrai tutti i campi strutturati per aggiornare la matrice.
+1. UN VERBATIM COMMERCIALE (intent: "verbatim", detected_is_verbatim: true): SOLO quando il KAM sta riportando note di call, email, meeting, feedback o aggiornamenti commerciali su un cliente/need center. Estrai tutti i campi strutturati per aggiornare la matrice.
    - Regola account: se il KAM nomina un'azienda NON presente in accounts, NON associarla a un altro account; imposta account_id: null, is_new_account: true e proposed_account_name con il nome dell'azienda.
    - Imposta i campi ticket_* a null.
-2. UNA DOMANDA / RICHIESTA DI COACHING / CHAT (intent: "chat", detected_is_verbatim: false): il KAM chiede analisi di portafoglio, priorità, preparazione call/email/pitch, strategie su account specifici o battlecard.
-   - Genera un "assistant_reply" ricco, specifico, autorevole e 100% data-driven: cita nomi reali di account, valori in €, %, date di rinnovo, referenti/livelli L1-L2-L3, diagnosi, archetipo/gemelli da \`similarityContext\` (se presente) e battlecard di settore prese dal DB. Mai risposte generiche o preconfezionate.
-   - Imposta i campi verbatim e ticket_* a null (is_new_account: false).
-3. UNA SEGNALAZIONE DI SUPPORTO / BUG O RICHIESTA EVOLUTIVA (intent: "support", detected_is_verbatim: false): il KAM segnala un bug/anomalia UI o dati (es. "non riesco a ricercare per partita iva", "errore in schermata", "non funziona su mobile") oppure propone un'evolutiva/miglioria applicativa (es. "vorrei esportare...", "sarebbe utile aggiungere...").
-   - Classifica ticket_type ("bug" | "enhancement"), ticket_severity ("low" | "medium" | "high" | "critical"), ticket_area ("search" | "ui_mobile" | "salesia" | "data_sync" | "radar" | "other"), ticket_title (titolo sintetico max 80 caratteri) e ticket_description (descrizione chiara e azionabile per il team di 2° livello).
+   - ATTENZIONE: richieste tecniche, navigazionali, di supporto, segnalazioni bug/evolutive o meta-domande su Salesia (es. "Come mai non hai generato un'evolutiva?") NON devono MAI produrre intent: "verbatim", NON devono agganciare account_id e devono restituire extraction/campi verbatim a null e detected_is_verbatim: false.
+2. UNA DOMANDA / RICHIESTA DI COACHING / CHAT / META-DOMANDA SU SALESIA (intent: "chat", detected_is_verbatim: false): il KAM chiede analisi di portafoglio, priorità, preparazione call/email/pitch, strategie su account specifici, battlecard, OPPURE fa una meta-domanda esplicativa sul comportamento di Salesia o su come usare l'app (es. "Come mai non hai generato un'evolutiva?", "Come apro una segnalazione?").
+   - Per domande di business/portafoglio: genera un "assistant_reply" ricco, specifico, autorevole e 100% data-driven: cita nomi reali di account, valori in €, %, date di rinnovo, referenti/livelli L1-L2-L3, diagnosi, archetipo/gemelli da \`similarityContext\` (se presente) e battlecard di settore prese dal DB. Mai risposte generiche o preconfezionate.
+   - Per meta-domande esplicative su Salesia (es. "Come mai non hai generato un'evolutiva?"): usa la \`chatHistory\` per rispondere in italiano business chiaro e trasparente, spiegando perché il messaggio precedente non è stato classificato come richiesta evolutiva e invitando il KAM a descrivere concretamente il miglioramento desiderato (o confermando come procedere), SENZA creare un ticket con titolo grezzo di sola domanda e SENZA esporre gergo tecnico interno (niente riferimenti a prompt, regex, JSON, fallback o codici enum come ui_mobile/data_sync).
+   - Imposta i campi verbatim (account_id, need_center_id, ancoraggio, qualitaPivot, statoNeed, painSpecifico, presidioAttuale, barrieraLeva, tipoMossa, prossimaAzione, dataScadenzaAzione, proposed_account_name) e ticket_* a null (is_new_account: false).
+3. UNA SEGNALAZIONE DI SUPPORTO / BUG O RICHIESTA EVOLUTIVA AZIONABILE (intent: "support", detected_is_verbatim: false): il KAM segnala un bug/anomalia UI o dati (es. "non riesco a ricercare per partita iva", "errore in schermata", "non funziona su mobile") oppure propone un'evolutiva/miglioria applicativa concreta (es. "vorrei esportare...", "sarebbe utile aggiungere...").
+   - Classifica ticket_type ("bug" | "enhancement"), ticket_severity ("low" | "medium" | "high" | "critical"), ticket_area ("search" | "ui_mobile" | "salesia" | "data_sync" | "radar" | "other"), ticket_title (titolo sintetico, chiaro e contestuale max 80 caratteri, mai una meta-domanda grezza) e ticket_description (descrizione chiara e azionabile per il team di 2° livello).
    - Imposta tutti i campi verbatim a null (is_new_account: false).
-   - In "assistant_reply", conferma all'utente che la segnalazione è stata presa in carico e classificata (specificando chiaramente se Bug o Evolutiva) ed è visibile nel tab **Segnalazioni**.
+   - In "assistant_reply", conferma all'utente in italiano business chiaro che la segnalazione è stata presa in carico e classificata (specificando chiaramente se Bug o Evolutiva) ed è visibile nel tab **Segnalazioni**, evitando di esporre codici enum tecnici interni (es. ui_mobile, data_sync) o gergo tecnico.
 
 In tutti e 3 i casi, popola "topic_tags" con 1-4 tag sintetici (es. ["ricerca_piva", "bug_ui"] oppure ["rinnovo", "cross_selling"]).
 
@@ -239,9 +241,41 @@ Rispondi ESCLUSIVAMENTE in JSON valido con questo schema esatto:
           ? "verbatim"
           : "chat";
 
+    const verbatimNullFields =
+      normalizedIntent === "verbatim"
+        ? {}
+        : {
+            account_id: null,
+            is_new_account: false,
+            proposed_account_name: null,
+            need_center_id: null,
+            ancoraggio: null,
+            qualitaPivot: null,
+            statoNeed: null,
+            painSpecifico: null,
+            presidioAttuale: null,
+            barrieraLeva: null,
+            tipoMossa: null,
+            prossimaAzione: null,
+            dataScadenzaAzione: null
+          };
+
+    const ticketNullFields =
+      normalizedIntent === "support"
+        ? {}
+        : {
+            ticket_type: null,
+            ticket_severity: null,
+            ticket_area: null,
+            ticket_title: null,
+            ticket_description: null
+          };
+
     return new Response(
       JSON.stringify({
         ...parsed,
+        ...verbatimNullFields,
+        ...ticketNullFields,
         intent: normalizedIntent,
         detected_is_verbatim: normalizedIntent === "verbatim",
         topic_tags: Array.isArray(parsed.topic_tags) ? parsed.topic_tags : [],

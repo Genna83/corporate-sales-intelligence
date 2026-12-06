@@ -44,6 +44,10 @@ import {
   selectSmartAccountsForLlm,
   detectSupportIntent,
   extractSupportTicket,
+  isMetaSalesiaQuestion,
+  ALLOWED_TICKET_TYPES,
+  ALLOWED_TICKET_SEVERITIES,
+  ALLOWED_TICKET_AREAS,
   transitionTicketStatus,
   TICKET_TRANSITIONS
 } from "../salesia";
@@ -1380,5 +1384,184 @@ describe("Support Ticket Management & Salesia Analytics", () => {
       globalThis.fetch = origFetch;
     }
   });
+
+  it("TKT-244258: meta-question 'Come mai non hai generato un'evolutiva?' stays chat with extraction=null, no account_id, no raw ticket, clear business Italian", async () => {
+    const metaPrompt = "Come mai non hai generato un'evolutiva?";
+    expect(isMetaSalesiaQuestion(metaPrompt)).toBe(true);
+    expect(detectSupportIntent(metaPrompt)).toBe(false);
+    expect(classifySalesiaIntent(metaPrompt, DEMO_ACCOUNTS, DEMO_ACCOUNTS[0].id)).toBe("chat");
+    expect(classifySalesiaIntent(metaPrompt, DEMO_ACCOUNTS, null)).toBe("chat");
+
+    const origFetch = globalThis.fetch;
+    try {
+      // 1) Offline fallback WITHOUT selectedAccountId and WITHOUT chatHistory
+      globalThis.fetch = (async () => {
+        throw new Error("offline");
+      }) as any;
+
+      const resNoCtx: any = await processSalesiaMessage(metaPrompt, DEMO_ACCOUNTS, null, {}, []);
+      expect(resNoCtx.intent).toBe("chat");
+      expect(resNoCtx.extraction).toBeNull();
+      expect(resNoCtx.ticketDraft).toBeUndefined();
+      expect(resNoCtx.telemetry.intent_type).toBe("chat");
+      expect(resNoCtx.reply).not.toMatch(/\b(regex|prompt|ui_mobile|data_sync|account_id)\b/i);
+      expect(resNoCtx.reply.toLowerCase()).toContain("segnalazion");
+
+      // 2) Offline fallback WITH selectedAccountId and WITH chatHistory
+      const history = [
+        { role: "user", text: "Quali account hanno un rischio alto?" },
+        { role: "assistant", text: "Ecco gli account principali..." }
+      ];
+      const resWithCtx: any = await processSalesiaMessage(
+        metaPrompt,
+        DEMO_ACCOUNTS,
+        DEMO_ACCOUNTS[0].id,
+        {},
+        history
+      );
+      expect(resWithCtx.intent).toBe("chat");
+      expect(resWithCtx.extraction).toBeNull();
+      expect(resWithCtx.ticketDraft).toBeUndefined();
+      expect(resWithCtx.reply).toContain("Quali account hanno un rischio alto?");
+      expect(resWithCtx.reply).not.toMatch(/\b(regex|prompt|ui_mobile|data_sync)\b/i);
+
+      // 3) Guard even if simulated LLM wrongly returns intent:"verbatim" + detected_is_verbatim:true + account_id
+      const storeMap = new Map<string, string>();
+      storeMap.set(
+        AUTH_SESSION_STORAGE_KEY,
+        JSON.stringify({
+          access_token: "tok_admin",
+          refresh_token: "ref_admin",
+          expires_at: Math.floor(Date.now() / 1000) + 3600,
+          user: { id: "a1", email: "admin@test.it", app_metadata: { role: "admin" } }
+        })
+      );
+      const origLS = (globalThis as any).localStorage;
+      (globalThis as any).localStorage = {
+        getItem: (k: string) => storeMap.get(k) ?? null,
+        setItem: (k: string, v: string) => {
+          storeMap.set(k, v);
+        },
+        removeItem: (k: string) => {
+          storeMap.delete(k);
+        }
+      };
+
+      globalThis.fetch = (async () => ({
+        ok: true,
+        json: async () => ({
+          intent: "verbatim",
+          detected_is_verbatim: true,
+          is_verbatim: true,
+          account_id: DEMO_ACCOUNTS[0].id,
+          model_used: "gemini-3.5-flash-lite"
+        })
+      })) as any;
+
+      try {
+        const resGuarded: any = await processSalesiaMessage(
+          metaPrompt,
+          DEMO_ACCOUNTS,
+          DEMO_ACCOUNTS[0].id,
+          {},
+          history
+        );
+        expect(resGuarded.fallbackUsed).toBe(false);
+        expect(resGuarded.intent).toBe("chat");
+        expect(resGuarded.extraction).toBeNull();
+        expect(resGuarded.ticketDraft).toBeUndefined();
+        expect(resGuarded.reply).toContain("Quali account hanno un rischio alto?");
+      } finally {
+        (globalThis as any).localStorage = origLS;
+      }
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("TKT-244258 / TKT-734027: actionable enhancement request creates support ticket with valid allowlist fields and no technical enum codes in reply", async () => {
+    const enhPrompt = "Vorrei rimuovere il termine tecnico Supabase dal pulsante di Salesia";
+    expect(isMetaSalesiaQuestion(enhPrompt)).toBe(false);
+    expect(detectSupportIntent(enhPrompt)).toBe(true);
+    expect(classifySalesiaIntent(enhPrompt, DEMO_ACCOUNTS, DEMO_ACCOUNTS[0].id)).toBe("support");
+
+    const origFetch = globalThis.fetch;
+    globalThis.fetch = (async () => {
+      throw new Error("offline");
+    }) as any;
+
+    try {
+      const res: any = await processSalesiaMessage(
+        enhPrompt,
+        DEMO_ACCOUNTS,
+        DEMO_ACCOUNTS[0].id
+      );
+      expect(res.intent).toBe("support");
+      expect(res.extraction).toBeNull();
+      expect(res.ticketDraft).toBeDefined();
+      expect(res.ticketDraft.type).toBe("enhancement");
+      expect(ALLOWED_TICKET_TYPES.has(res.ticketDraft.type)).toBe(true);
+      expect(ALLOWED_TICKET_SEVERITIES.has(res.ticketDraft.severity)).toBe(true);
+      expect(ALLOWED_TICKET_AREAS.has(res.ticketDraft.area)).toBe(true);
+      expect(res.reply).not.toMatch(/\b(ui_mobile|data_sync)\b/);
+      expect(res.reply).toContain("Evolutiva / Miglioria");
+    } finally {
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("TKT-244258: processSalesiaMessage validates ticket_type, ticket_severity, ticket_area against allowlists on anomalous LLM payload", async () => {
+    const enhPrompt = "Vorrei esportare i KPI della matrice in Excel";
+    const storeMap = new Map<string, string>();
+    storeMap.set(
+      AUTH_SESSION_STORAGE_KEY,
+      JSON.stringify({
+        access_token: "tok_admin",
+        refresh_token: "ref_admin",
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: "a1", email: "admin@test.it", app_metadata: { role: "admin" } }
+      })
+    );
+    const origLS = (globalThis as any).localStorage;
+    const origFetch = globalThis.fetch;
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => storeMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storeMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storeMap.delete(k);
+      }
+    };
+    globalThis.fetch = (async () => ({
+      ok: true,
+      json: async () => ({
+        intent: "support",
+        ticket_type: "arbitrary_sql_injection",
+        ticket_severity: "ultra_mega_critical",
+        ticket_area: "internal_db_table",
+        ticket_title: "Export KPI matrice in Excel",
+        ticket_description: "Esportazione KPI in formato Excel dalla vista Matrice.",
+        model_used: "gemini-3.5-flash-lite"
+      })
+    })) as any;
+
+    try {
+      const res: any = await processSalesiaMessage(enhPrompt, DEMO_ACCOUNTS, null);
+      expect(res.intent).toBe("support");
+      expect(res.fallbackUsed).toBe(false);
+      expect(res.ticketDraft).toBeDefined();
+      expect(ALLOWED_TICKET_TYPES.has(res.ticketDraft.type)).toBe(true);
+      expect(ALLOWED_TICKET_SEVERITIES.has(res.ticketDraft.severity)).toBe(true);
+      expect(ALLOWED_TICKET_AREAS.has(res.ticketDraft.area)).toBe(true);
+      expect(res.ticketDraft.type).toBe("enhancement");
+      expect(res.ticketDraft.area).toBe("data_sync");
+      expect(res.reply).not.toMatch(/\b(ui_mobile|data_sync|arbitrary_sql_injection|ultra_mega_critical|internal_db_table)\b/);
+    } finally {
+      (globalThis as any).localStorage = origLS;
+      globalThis.fetch = origFetch;
+    }
+  });
 });
+
 

@@ -64,15 +64,81 @@ export function transitionTicketStatus(
   return { ticket: updatedTicket, event };
 }
 
+export const ALLOWED_TICKET_TYPES = new Set<TicketType>(["bug", "enhancement"]);
+export const ALLOWED_TICKET_SEVERITIES = new Set<TicketSeverity>([
+  "low",
+  "medium",
+  "high",
+  "critical"
+]);
+export const ALLOWED_TICKET_AREAS = new Set<TicketArea>([
+  "search",
+  "ui_mobile",
+  "salesia",
+  "data_sync",
+  "radar",
+  "other"
+]);
+
+export const TICKET_AREA_LABELS: Record<TicketArea, string> = {
+  search: "Ricerca e Filtri",
+  ui_mobile: "Interfaccia e Mobile",
+  salesia: "Assistente Salesia",
+  data_sync: "Dati ed Esportazione",
+  radar: "Radar e Matrice",
+  other: "Generale"
+};
+
+export const TICKET_SEVERITY_LABELS: Record<TicketSeverity, string> = {
+  low: "Bassa",
+  medium: "Media",
+  high: "Alta",
+  critical: "Critica"
+};
+
 const SUPPORT_BUG_REGEX =
-  /\b(non\s+riesco\s+a|bug|errore|non\s+funziona|si\s+blocca|crash|anomalia|rotto|sbagliato|problema\s+(?:con|di|nel|nella|sul|sulla)|segnalo)\b/i;
+  /\b(non\s+riesco\s+a|bug|errore|non\s+funziona|si\s+blocca|crash|anomalia|rotto|sbagliato|segnalo)\b/i;
+
+const SUPPORT_PROBLEM_PREP_REGEX = /\bproblema\s+(?:con|di|nel|nella|sul|sulla)\b/i;
 
 const SUPPORT_ENHANCEMENT_REGEX =
-  /\b(vorrei|evolutiva|aggiungere|miglioria|migliorare|funzionalit[àa]|esportare|nuova\s+feature|richiesta\s+di\s+modifica|sarebbe\s+utile)\b/i;
+  /\b(vorrei|aggiungere|miglioria|migliorare|funzionalit[àa]|esportare|nuova\s+feature|richiesta\s+di\s+modifica|sarebbe\s+utile)\b/i;
+
+const EXPLICIT_EVOLUTIVA_COMMAND_REGEX = /^\s*evolutiva\s*[:\-]/i;
+
+const META_SALESIA_ACTION_REGEX =
+  /\bnon\s+hai\s+(?:generato|aperto|creato|classificato|rilevato|capito|risposto)\b/i;
+
+const META_SALESIA_INTERROGATIVE_REGEX =
+  /^\s*(?:come\s+mai|perch[eé]|spiegami|come\s+funziona|come\s+posso|come\s+si\s+fa|come\s+apro|come\s+si\s+apre)\b/i;
+
+const META_SALESIA_SUBJECT_REGEX =
+  /\b(?:evolutiv[ae]|ticket|segnalazion[ei]|salesia|assistente)\b/i;
+
+const ACTIONABLE_BUG_SYMPTOM_REGEX =
+  /\b(?:non\s+riesco\s+a|errore|non\s+funziona|si\s+blocca|crash|anomalia|rotto)\b/i;
+
+export function isMetaSalesiaQuestion(text: string): boolean {
+  const clean = (text || "").trim();
+  if (!clean) return false;
+  if (ACTIONABLE_BUG_SYMPTOM_REGEX.test(clean)) return false;
+  if (EXPLICIT_EVOLUTIVA_COMMAND_REGEX.test(clean)) return false;
+  if (META_SALESIA_ACTION_REGEX.test(clean)) return true;
+  if (
+    META_SALESIA_INTERROGATIVE_REGEX.test(clean) &&
+    META_SALESIA_SUBJECT_REGEX.test(clean) &&
+    !SUPPORT_ENHANCEMENT_REGEX.test(clean)
+  ) {
+    return true;
+  }
+  return false;
+}
 
 export function detectSupportIntent(text: string): boolean {
   const clean = (text || "").trim();
   if (!clean) return false;
+  if (isMetaSalesiaQuestion(clean)) return false;
+
   const isB2BVerbatim =
     /\b(ho parlato|meeting|call|incontrato|riferisce|usa cribis|usa d&b|cash\s*flow|cashflow|credit\s*risk|esg|aml)\b/i.test(
       clean
@@ -81,7 +147,22 @@ export function detectSupportIntent(text: string): boolean {
       clean
     );
   if (isB2BVerbatim) return false;
-  return SUPPORT_BUG_REGEX.test(clean) || SUPPORT_ENHANCEMENT_REGEX.test(clean);
+
+  if (
+    SUPPORT_BUG_REGEX.test(clean) ||
+    SUPPORT_PROBLEM_PREP_REGEX.test(clean) ||
+    SUPPORT_ENHANCEMENT_REGEX.test(clean) ||
+    EXPLICIT_EVOLUTIVA_COMMAND_REGEX.test(clean)
+  ) {
+    return true;
+  }
+
+  // Standalone "evolutiva" only when not phrased as a question
+  if (/\bevolutiva\b/i.test(clean) && !clean.endsWith("?")) {
+    return true;
+  }
+
+  return false;
 }
 
 function detectTicketArea(textLower: string): TicketArea {
@@ -117,7 +198,7 @@ export function extractSupportTicket(text: string): SupportTicketDraft {
   const clean = (text || "").trim();
   const lower = clean.toLowerCase();
 
-  const isBug = SUPPORT_BUG_REGEX.test(lower);
+  const isBug = SUPPORT_BUG_REGEX.test(lower) || SUPPORT_PROBLEM_PREP_REGEX.test(lower);
   const type: TicketType = isBug ? "bug" : "enhancement";
 
   let severity: TicketSeverity = isBug ? "medium" : "low";
@@ -151,7 +232,9 @@ export function extractSupportTicket(text: string): SupportTicketDraft {
 
 function buildSupportTicketReply(draft: SupportTicketDraft): string {
   const tipoLabel = draft.type === "bug" ? "Bug / Anomalia" : "Evolutiva / Miglioria";
-  return `Ho registrato e classificato la tua segnalazione come **${tipoLabel}** (area \`${draft.area}\`, priorità \`${draft.severity}\`). La trovi subito nella sezione **Segnalazioni** per seguirne lo stato e il feedback del team di 2° livello.`;
+  const areaLabel = TICKET_AREA_LABELS[draft.area] || "Generale";
+  const severityLabel = TICKET_SEVERITY_LABELS[draft.severity] || "Media";
+  return `Ho registrato e classificato la tua segnalazione come **${tipoLabel}** (ambito ${areaLabel}, priorità ${severityLabel}). La trovi subito nella sezione **Segnalazioni** per seguirne lo stato e il riscontro del team di supporto.`;
 }
 
 const GENERIC_LEGAL_TOKENS = new Set([
@@ -293,12 +376,16 @@ export function classifySalesiaIntent(inputText, accounts = [], selectedAccountI
   const lower = text.toLowerCase();
   if (!text) return "chat";
 
+  if (isMetaSalesiaQuestion(text)) {
+    return "chat";
+  }
+
   if (detectSupportIntent(text)) {
     return "support";
   }
 
   const isQuestion =
-    /^\s*(quali|chi|come|quanti|quanto|dammi|mostra|elenca|riassumi|sintetizza|spiegami|cosa|priorit)/i.test(
+    /^\s*(quali|chi|come|quanti|quanto|dammi|mostra|elenca|riassumi|sintetizza|spiegami|cosa|priorit|perch[eé]|dove|posso|esiste|funziona)/i.test(
       lower
     ) ||
     (lower.endsWith("?") &&
@@ -552,6 +639,32 @@ export function applySalesiaPatch(accounts, extraction) {
   };
 }
 
+function buildMetaSalesiaReply(text: string, chatHistory: any[] = []): string {
+  const prevUserMsgs = Array.isArray(chatHistory)
+    ? chatHistory
+        .filter(
+          (m) =>
+            m &&
+            m.role === "user" &&
+            typeof (m.text || m.content) === "string" &&
+            String(m.text || m.content).trim() !== text
+        )
+        .map((m) => String(m.text || m.content).trim())
+    : [];
+  const lastUserMsg = prevUserMsgs.length > 0 ? prevUserMsgs[prevUserMsgs.length - 1] : null;
+  const snippet = lastUserMsg
+    ? lastUserMsg.length > 90
+      ? `${lastUserMsg.slice(0, 87)}...`
+      : lastUserMsg
+    : null;
+
+  if (snippet) {
+    return `Nel messaggio precedente ("${snippet}") non ho rilevato una richiesta specifica di miglioramento o un'anomalia operativa da registrare, quindi non ho aperto una segnalazione.\n\nPer generare subito un'evolutiva o un ticket di supporto, descrivimi in modo diretto cosa vorresti aggiungere o migliorare (ad esempio: "Vorrei esportare i KPI in Excel" oppure "Segnalo che non riesco a filtrare per P.IVA"): la registrerò automaticamente nella sezione **Segnalazioni**.`;
+  }
+
+  return `Non ho aperto una segnalazione perché la domanda chiede un chiarimento e non descrive un miglioramento o un'anomalia specifica.\n\nSe vuoi proporre un'evolutiva o segnalare un problema, scrivimi direttamente cosa vorresti migliorare o cosa non funziona (ad esempio: "Vorrei aggiungere il filtro per provincia"): aprirò subito la richiesta nella sezione **Segnalazioni**.`;
+}
+
 /**
  * Actionable Strategic Q&A response for chat mode.
  */
@@ -559,10 +672,16 @@ export function generateSalesiaChatReply(
   inputText,
   accounts = [],
   battlecards = {},
-  selectedAccountId = null
+  selectedAccountId = null,
+  chatHistory = []
 ) {
   const text = (inputText || "").trim();
   const lower = text.toLowerCase();
+
+  if (isMetaSalesiaQuestion(text)) {
+    return buildMetaSalesiaReply(text, chatHistory);
+  }
+
   const kpis = computeDashboardKPIs(accounts);
   const today = getTodayISO();
 
@@ -991,19 +1110,29 @@ export async function processSalesiaMessage(
     const responseTimeMs = getElapsedMs();
     const modelUsed = llmJson?.model_used || "gemini-3.5-flash-lite";
 
-    if (llmJson?.intent === "support") {
+    const isMetaQuestion = isMetaSalesiaQuestion(text);
+
+    if (llmJson?.intent === "support" && !isMetaQuestion) {
       const fallbackDraft = extractSupportTicket(text);
+      const validType: TicketType = ALLOWED_TICKET_TYPES.has(llmJson.ticket_type)
+        ? llmJson.ticket_type
+        : fallbackDraft.type;
+      const validSeverity: TicketSeverity = ALLOWED_TICKET_SEVERITIES.has(llmJson.ticket_severity)
+        ? llmJson.ticket_severity
+        : fallbackDraft.severity;
+      const validArea: TicketArea = ALLOWED_TICKET_AREAS.has(llmJson.ticket_area)
+        ? llmJson.ticket_area
+        : fallbackDraft.area;
+
       const ticketDraft: SupportTicketDraft = {
-        type: llmJson.ticket_type === "bug" || llmJson.ticket_type === "enhancement"
-          ? llmJson.ticket_type
-          : fallbackDraft.type,
-        severity: llmJson.ticket_severity || fallbackDraft.severity,
-        area: llmJson.ticket_area || fallbackDraft.area,
+        type: validType,
+        severity: validSeverity,
+        area: validArea,
         title: llmJson.ticket_title || fallbackDraft.title,
         description: llmJson.ticket_description || fallbackDraft.description,
         sourceMessage: text,
         topicTags: Array.isArray(llmJson.topic_tags) && llmJson.topic_tags.length > 0
-          ? llmJson.topic_tags
+          ? llmJson.topic_tags.map((t: unknown) => String(t))
           : fallbackDraft.topicTags
       };
       return {
@@ -1022,11 +1151,15 @@ export async function processSalesiaMessage(
       };
     }
 
-    const isVerbatim = Boolean(
-      llmJson?.is_verbatim !== undefined
-        ? llmJson.is_verbatim
-        : llmJson?.detected_is_verbatim
-    );
+    const isVerbatim =
+      !isMetaQuestion &&
+      llmJson?.intent !== "chat" &&
+      llmJson?.intent !== "support" &&
+      Boolean(
+        llmJson?.is_verbatim !== undefined
+          ? llmJson.is_verbatim
+          : llmJson?.detected_is_verbatim
+      );
 
     if (isVerbatim) {
       const firstUpdate = Array.isArray(llmJson.updates)
@@ -1085,15 +1218,17 @@ export async function processSalesiaMessage(
       };
     }
 
+    const chatReply =
+      llmJson?.intent === "chat" && (llmJson.reply || llmJson.assistant_reply)
+        ? llmJson.reply || llmJson.assistant_reply
+        : generateSalesiaChatReply(text, accounts, battlecards, selectedAccountId, chatHistory);
+
     return {
       engineUsed: modelUsed,
       fallbackUsed: false,
       intent: "chat",
       extraction: null,
-      reply:
-        llmJson.reply ||
-        llmJson.assistant_reply ||
-        generateSalesiaChatReply(text, accounts, battlecards, selectedAccountId),
+      reply: chatReply,
       telemetry: {
         intent_type: "chat",
         topic_tags: Array.isArray(llmJson.topic_tags) ? llmJson.topic_tags : [],
@@ -1102,7 +1237,14 @@ export async function processSalesiaMessage(
       }
     };
   } catch (_err) {
-    const localRes = runLocalSalesia(text, accounts, selectedAccountId, battlecards, getElapsedMs());
+    const localRes = runLocalSalesia(
+      text,
+      accounts,
+      selectedAccountId,
+      battlecards,
+      getElapsedMs(),
+      chatHistory
+    );
     return {
       ...localRes,
       fallbackUsed: true
@@ -1115,7 +1257,8 @@ function runLocalSalesia(
   accounts,
   selectedAccountId,
   battlecards,
-  responseTimeMs = 1
+  responseTimeMs = 1,
+  chatHistory = []
 ) {
   const intent = classifySalesiaIntent(text, accounts, selectedAccountId);
   if (intent === "support") {
@@ -1158,7 +1301,7 @@ function runLocalSalesia(
     fallbackUsed: false,
     intent: "chat",
     extraction: null,
-    reply: generateSalesiaChatReply(text, accounts, battlecards, selectedAccountId),
+    reply: generateSalesiaChatReply(text, accounts, battlecards, selectedAccountId, chatHistory),
     telemetry: {
       intent_type: "chat",
       topic_tags: [],
