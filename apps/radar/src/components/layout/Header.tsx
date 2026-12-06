@@ -135,7 +135,7 @@ export const Header: React.FC<HeaderProps> = ({
             }}
             placeholder="Cerca azienda, P.IVA, città, ATECO, gruppo..."
             aria-label="Ricerca globale account"
-            className="w-full min-h-[38px] lg:min-h-[34px] pl-8 pr-8 py-1.5 text-xs rounded-xl lg:rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40 focus:border-sky-500 transition-colors"
+            className="w-full min-h-[44px] lg:min-h-[34px] pl-8 pr-8 py-1.5 text-xs rounded-xl lg:rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40 focus:border-sky-500 transition-colors"
           />
           {searchQuery && (
             <button

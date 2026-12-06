@@ -234,60 +234,24 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
 
       {/* Main Account Detail Panel */}
       <div className="flex-1 w-full min-w-0 space-y-4 sm:space-y-6">
-        {/* Mobile Ergonomic Account Selector + Summary Card */}
+        {/* Account Header & Summary Card */}
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm space-y-4">
-          {/* Mobile Selector (< lg) */}
-          <div className="lg:hidden space-y-2.5">
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Seleziona Account ({accounts.length.toLocaleString("it-IT")})
-                </label>
-                {accounts.length > MAX_VISIBLE_ACCOUNTS && (
-                  <span className="text-[10px] text-slate-400">
-                    Mostrati {visibleAccountList.length}
-                  </span>
-                )}
-              </div>
-              <select
-                value={account.id}
-                onChange={(e) => onSelectAccount(e.target.value)}
-                className="w-full min-h-[44px] text-sm font-bold rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white px-3"
-              >
-                {visibleAccountList.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.accountName} ({a.kamOwner})
-                  </option>
-                ))}
-              </select>
+          {/* Responsive Account Title & 1-Click Actions (Mobile + Desktop) */}
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
+            <div className="min-w-0">
+              <h2 className="text-base font-bold text-slate-900 dark:text-white break-words line-clamp-2 lg:line-clamp-none lg:truncate">
+                {account.accountName}
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 break-words">
+                KAM: {account.kamOwner} · {account.clusterAteco} · Fatturato: {account.fatturatoAzienda}
+              </p>
             </div>
-
-            <div className="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
-              {visibleAccountList.map((a) => {
-                const active = a.id === account.id;
-                return (
-                  <button
-                    key={a.id}
-                    type="button"
-                    onClick={() => onSelectAccount(a.id)}
-                    className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold transition-colors ${
-                      active
-                        ? "bg-sky-600 text-white"
-                        : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
-                    }`}
-                  >
-                    {a.accountName}
-                  </button>
-                );
-              })}
-            </div>
-
             {onQuickSalesiaPrompt && (
-              <div className="grid grid-cols-2 gap-2 pt-1 no-print">
+              <div className="grid grid-cols-2 lg:flex lg:items-center gap-2 shrink-0 no-print">
                 <button
                   type="button"
                   onClick={handlePreCallBrief}
-                  className="min-h-[40px] px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="min-h-[44px] lg:min-h-0 px-3 py-2 lg:py-1.5 rounded-xl lg:rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <FileText className="w-3.5 h-3.5 shrink-0" />
                   Pre-Call Brief
@@ -295,41 +259,9 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
                 <button
                   type="button"
                   onClick={handleEmailExecutive}
-                  className="min-h-[40px] px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-100 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
+                  className="min-h-[44px] lg:min-h-0 px-3 py-2 lg:py-1.5 rounded-xl lg:rounded-lg border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 lg:bg-white hover:bg-slate-100 lg:hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-800 lg:text-slate-700 dark:text-slate-100 lg:dark:text-slate-200 text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
                   <Mail className="w-3.5 h-3.5 shrink-0" />
-                  Email Executive
-                </button>
-              </div>
-            )}
-          </div>
-
-          {/* Desktop Account Title */}
-          <div className="hidden lg:flex items-center justify-between gap-3 pb-2 border-b border-slate-200 dark:border-slate-800">
-            <div className="min-w-0">
-              <h2 className="text-base font-bold text-slate-900 dark:text-white truncate">
-                {account.accountName}
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
-                KAM: {account.kamOwner} · {account.clusterAteco} · Fatturato: {account.fatturatoAzienda}
-              </p>
-            </div>
-            {onQuickSalesiaPrompt && (
-              <div className="flex items-center gap-2 shrink-0 no-print">
-                <button
-                  type="button"
-                  onClick={handlePreCallBrief}
-                  className="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-700 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <FileText className="w-3.5 h-3.5" />
-                  Pre-Call Brief
-                </button>
-                <button
-                  type="button"
-                  onClick={handleEmailExecutive}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-                >
-                  <Mail className="w-3.5 h-3.5" />
                   Email Executive
                 </button>
               </div>

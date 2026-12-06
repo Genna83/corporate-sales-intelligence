@@ -54,8 +54,10 @@ Struttura responsive con `min-h-[100dvh]`, zero overflow orizzontale e touch tar
 - **Tabella Portafoglio Top Account:** **cap performance `Top 50`** (`PORTFOLIO_DISPLAY_LIMIT = 50`) con messaggio guida all'uso della ricerca globale per filtrare i 1.428+ account.
 
 ### 3.2 `AccountDetail` (Scheda Account & Matrice 6 Centri di Bisogno)
-- **Selettore Account:** rimozione della barra di ricerca locale duplicata su Mobile (`< lg`) e Desktop (`aside`), evitando doppie barre concorrenti con l'`Header`; mantenimento del selettore rapido su **`Top 80`** (`MAX_VISIBLE_ACCOUNTS = 80`) alimentato dal portafoglio senza intrappolamento su un solo record dopo il salto da autocomplete `Header`.
-- **Header Account & Azioni 1-Click:** Ragione Sociale, P.IVA (`JetBrains Mono`), Cluster ATECO, città, dipendenti, KAM, 4 metriche (`Fatturato`, `ACV Attuale`, `Share of Wallet %`, `Scadenza Contratto`) e due bottoni 1-click:
+- **Selettore Account:**
+  - **Mobile (`< lg`):** rimozione sia della tendina `<select>` sia del carosello a pillole orizzontali (oltre all'assenza di barre di ricerca locali duplicate), affidando la selezione e il cambio account alla **Ricerca Globale + Autocomplete di `Header.tsx`** (e ai salti diretti da `ExecutiveDashboard`, `OpportunityRadar` e Account Gemelli) su tutti i **1.428+ account**.
+  - **Desktop (`lg+`):** mantenimento della lista laterale (`aside`) con selettore rapido **`Top 80`** (`MAX_VISIBLE_ACCOUNTS = 80`) alimentato dal portafoglio senza intrappolamento su un solo record dopo il salto da autocomplete `Header`.
+- **Header Account & Azioni 1-Click (tutti i breakpoint `< lg` e `lg+`):** intestazione dell'account attivo **sempre visibile** sia su Mobile sia su Desktop (`accountName` senza troncamento rigido su Mobile, `KAM`, `clusterAteco`, `fatturatoAzienda`), zero overflow orizzontale su `390x844`, P.IVA (`JetBrains Mono`), città, dipendenti, 4 metriche (`Fatturato`, `ACV Attuale`, `Share of Wallet %`, `Scadenza Contratto`) e due bottoni 1-click (`min-h-[44px]` su Mobile):
   - **Pre-Call Brief** (apre `SalesiaCopilot` in `Account-Scoped Mode` con prompt precompilato sull'account)
   - **Email Executive** (apre `SalesiaCopilot` in `Account-Scoped Mode` con generazione bozza email executive data-driven)
 - **Pannello `Business Information` (collassabile/espandibile):** espone indicatori economico-finanziari e di rischio da dataset reale (`CGS`, `EBITDA`, `PFN`, `DSCR`, `PFN/EBITDA`, `Patrimonio Netto`, `Innovation Score`, `ESGP Score`, `Eventi Negativi`, `Gruppo`, `Titolare Effettivo`, `ATECO`).
