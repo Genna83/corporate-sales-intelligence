@@ -3,7 +3,8 @@ import accountSchema from "../../../../../shared_state/schemas/account_schema.js
 
 import {
   KAM_OWNERS,
-  NEED_CENTER_NAMES
+  NEED_CENTER_NAMES,
+  matchesAccountSearch
 } from "../constants";
 import {
   computeRowDiagnosis,
@@ -45,6 +46,7 @@ import {
   detectSupportIntent,
   extractSupportTicket,
   isMetaSalesiaQuestion,
+  resolveEffectiveAccountId,
   ALLOWED_TICKET_TYPES,
   ALLOWED_TICKET_SEVERITIES,
   ALLOWED_TICKET_AREAS,
@@ -1561,6 +1563,220 @@ describe("Support Ticket Management & Salesia Analytics", () => {
       (globalThis as any).localStorage = origLS;
       globalThis.fetch = origFetch;
     }
+  });
+});
+
+// ============================================================================
+// 9. TKT-319406 (PORTFOLIO MODE VS ACCOUNT-SCOPED) & TKT-182432 (UNIFIED SEARCH)
+// ============================================================================
+describe("TKT-319406 Portfolio Mode & TKT-182432 Unified Search", () => {
+  it("TKT-319406: generic chat in Portfolio Mode (selectedAccountId: null) or generic portfolio query does not attach account_id or similarityContext", async () => {
+    expect(
+      resolveEffectiveAccountId("Quali clienti hanno il potenziale più alto?", DEMO_ACCOUNTS, null)
+    ).toBeNull();
+    expect(resolveEffectiveAccountId("Dammi un pitch commerciale", DEMO_ACCOUNTS, null)).toBeNull();
+    expect(
+      resolveEffectiveAccountId(
+        "Quali account sono a rischio churn?",
+        DEMO_ACCOUNTS,
+        DEMO_ACCOUNTS[0].id
+      )
+    ).toBeNull();
+    expect(
+      resolveEffectiveAccountId(
+        "Quali sono le priorità del portafoglio?",
+        DEMO_ACCOUNTS,
+        DEMO_ACCOUNTS[0].id
+      )
+    ).toBeNull();
+
+    const pitchReply = generateSalesiaChatReply(
+      "Dammi un pitch commerciale",
+      DEMO_ACCOUNTS,
+      BATTLECARDS,
+      null
+    );
+    expect(pitchReply).not.toContain(DEMO_ACCOUNTS[0].accountName);
+    expect(pitchReply.toLowerCase()).toContain("specifica");
+
+    const storeMap = new Map<string, string>();
+    storeMap.set(
+      AUTH_SESSION_STORAGE_KEY,
+      JSON.stringify({
+        access_token: "tok_admin",
+        refresh_token: "ref_admin",
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: "a1", email: "admin@test.it", app_metadata: { role: "admin" } }
+      })
+    );
+    const origLS = (globalThis as any).localStorage;
+    const origFetch = globalThis.fetch;
+    const capturedBodies: any[] = [];
+
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => storeMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storeMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storeMap.delete(k);
+      }
+    };
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      if (init?.body) {
+        capturedBodies.push(JSON.parse(String(init.body)));
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          intent: "chat",
+          reply: "Risposta di portafoglio",
+          model_used: "gemini-3.5-flash-lite"
+        })
+      };
+    }) as any;
+
+    try {
+      const res1: any = await processSalesiaMessage(
+        "Quali clienti hanno il potenziale più alto?",
+        DEMO_ACCOUNTS,
+        null,
+        BATTLECARDS
+      );
+      expect(res1.intent).toBe("chat");
+      expect(res1.effectiveAccountId).toBeNull();
+      expect(capturedBodies[0].selectedAccountId).toBeNull();
+      expect(capturedBodies[0].similarityContext).toBeNull();
+
+      const res2: any = await processSalesiaMessage(
+        "Quali account sono a rischio churn?",
+        DEMO_ACCOUNTS,
+        DEMO_ACCOUNTS[0].id,
+        BATTLECARDS
+      );
+      expect(res2.intent).toBe("chat");
+      expect(res2.effectiveAccountId).toBeNull();
+      expect(capturedBodies[1].selectedAccountId).toBeNull();
+      expect(capturedBodies[1].similarityContext).toBeNull();
+    } finally {
+      (globalThis as any).localStorage = origLS;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("TKT-319406: explicit client name or deictic reference attaches effectiveAccountId and sends similarityContext", async () => {
+    const targetAcc = DEMO_ACCOUNTS[0];
+    expect(
+      resolveEffectiveAccountId(
+        "Prepara un brief per questo account",
+        DEMO_ACCOUNTS,
+        targetAcc.id
+      )
+    ).toBe(targetAcc.id);
+    expect(
+      resolveEffectiveAccountId("Fammi un brief su Rossi Meccanica", DEMO_ACCOUNTS, null)
+    ).toBe(targetAcc.id);
+
+    const storeMap = new Map<string, string>();
+    storeMap.set(
+      AUTH_SESSION_STORAGE_KEY,
+      JSON.stringify({
+        access_token: "tok_admin",
+        refresh_token: "ref_admin",
+        expires_at: Math.floor(Date.now() / 1000) + 3600,
+        user: { id: "a1", email: "admin@test.it", app_metadata: { role: "admin" } }
+      })
+    );
+    const origLS = (globalThis as any).localStorage;
+    const origFetch = globalThis.fetch;
+    const capturedBodies: any[] = [];
+
+    (globalThis as any).localStorage = {
+      getItem: (k: string) => storeMap.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        storeMap.set(k, v);
+      },
+      removeItem: (k: string) => {
+        storeMap.delete(k);
+      }
+    };
+    globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+      if (init?.body) {
+        capturedBodies.push(JSON.parse(String(init.body)));
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          intent: "chat",
+          reply: `Brief mirato per ${targetAcc.accountName}`,
+          model_used: "gemini-3.5-flash-lite"
+        })
+      };
+    }) as any;
+
+    try {
+      const resOnline: any = await processSalesiaMessage(
+        "Prepara un brief per questo account",
+        DEMO_ACCOUNTS,
+        targetAcc.id,
+        BATTLECARDS
+      );
+      expect(resOnline.intent).toBe("chat");
+      expect(resOnline.effectiveAccountId).toBe(targetAcc.id);
+      expect(capturedBodies[0].selectedAccountId).toBe(targetAcc.id);
+      expect(capturedBodies[0].similarityContext).not.toBeNull();
+      expect(capturedBodies[0].similarityContext.accountId).toBe(targetAcc.id);
+
+      // Offline fallback still produces targeted brief
+      globalThis.fetch = (async () => {
+        throw new Error("offline");
+      }) as any;
+
+      const resOffline: any = await processSalesiaMessage(
+        "Prepara un brief per questo account",
+        DEMO_ACCOUNTS,
+        targetAcc.id,
+        BATTLECARDS
+      );
+      expect(resOffline.fallbackUsed).toBe(true);
+      expect(resOffline.effectiveAccountId).toBe(targetAcc.id);
+      expect(resOffline.reply).toContain(targetAcc.accountName);
+    } finally {
+      (globalThis as any).localStorage = origLS;
+      globalThis.fetch = origFetch;
+    }
+  });
+
+  it("TKT-182432: matchesAccountSearch matches all 8 fields case-insensitively and returns true on empty query", () => {
+    const acc = makeAccount({
+      accountName: "Alfa Meccanica Precision S.p.A.",
+      piva: "IT09876543210",
+      citta: "Torino",
+      clusterAteco: "Manifattura Export",
+      kamOwner: "Laura Bianchi",
+      businessInfo: {
+        provincia: "TO",
+        atecoDesc: "Fabbricazione di macchine industriali",
+        gruppo: "Gruppo Alfa Holding"
+      }
+    });
+
+    expect(matchesAccountSearch(acc, "")).toBe(true);
+    expect(matchesAccountSearch(acc, "   ")).toBe(true);
+    expect(matchesAccountSearch(null, "alfa")).toBe(false);
+
+    // 8 canonical fields (case-insensitive)
+    expect(matchesAccountSearch(acc, "ALFA MECCANICA")).toBe(true);
+    expect(matchesAccountSearch(acc, "it0987654")).toBe(true);
+    expect(matchesAccountSearch(acc, "torino")).toBe(true);
+    expect(matchesAccountSearch(acc, "to")).toBe(true);
+    expect(matchesAccountSearch(acc, "manifattura export")).toBe(true);
+    expect(matchesAccountSearch(acc, "MACCHINE INDUSTRIALI")).toBe(true);
+    expect(matchesAccountSearch(acc, "alfa holding")).toBe(true);
+    expect(matchesAccountSearch(acc, "laura bianchi")).toBe(true);
+
+    // Non-matching query
+    expect(matchesAccountSearch(acc, "Zeta Costruzioni Non Esistente")).toBe(false);
   });
 });
 

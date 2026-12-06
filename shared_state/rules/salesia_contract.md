@@ -1,4 +1,4 @@
-# Salesia AI Assistant Contract — SSOT (`v2.1.0`)
+# Salesia AI Assistant Contract — SSOT (`v2.2.0`)
 
 **App Target:** Corporate Account Intelligence & Whitespace Radar (`v3.0`)  
 **Edge Function:** `supabase/functions/salesia-llm/index.ts` (`gemini-3.5-flash-lite`)  
@@ -15,14 +15,24 @@
 
 ---
 
-## 2. Subsetting Intelligente (`<= 20` Account) & `similarityContext`
+## 2. Modalità Contesto (`Portfolio/Generic` vs `Account-Scoped`), Subsetting (`<= 20`) & `similarityContext`
 
-Per rispettare i limiti di payload/latenza e massimizzare la qualità del contesto su un portafoglio reale di **1.428+ account**, `callSalesiaEdgeFunction` in `salesia.ts` costruisce un **subset intelligente di massimo 20 account** (`<= 20`):
-1. **Account Selezionato (`selectedAccountId`):** sempre incluso con priorità massima se presente.
-2. **Account Menzionati nel Messaggio:** match testuale su `accountName` / token distintivi rispetto all'input del KAM.
-3. **Top Account Prioritari per Rilevanza:** ordinamento per priorità operativa (rinnovi `< 90g` / `< 180g`, ACV elevato, `isTop25`, trigger attivi) fino al tetto massimo di **20 account**.
-4. **Iniezione `similarityContext`:** per l'account selezionato (`selectedAccountId`), il client calcola live `findSimilarAccounts(selectedAcc, allAccounts, 3)` e invia nel payload `similarityContext: { accountId, accountName, archetype, topMatches }` (con `targetAccountName`, `similarityPct`, `isSuccessModel`, `drivers`, `topDrivers`, `winningPlaybook`).
-5. **Istruzione System Prompt (`salesia-llm`):** quando `similarityContext` è presente, Salesia spiega sempre al KAM **l'archetipo strategico dell'account** e **il perché della similarità con gli account gemelli**, suggerendo leve concrete tratte dai `winningPlaybook` dei gemelli L1/L2 di successo.
+1. **Portafoglio Completo in `SalesiaCopilot`:** `SalesiaCopilot` riceve sempre il portafoglio completo (`accounts`), mai ristretto dal filtro `searchQuery` dell'`Header`.
+2. **Modalità Contesto (`Portfolio/Generic Mode` default vs `Account-Scoped Mode`):**
+   - **Portfolio/Generic Mode (default):** aprendo `Salesia AI` da `Sidebar` o `BottomNav`, il contesto parte disaccoppiato (`Tutto il Portafoglio`, nessun account agganciato implicitamente). Per chat generiche di portafoglio, meta-domande su Salesia e richieste `support` senza account target esplicito, il client invia **`selectedAccountId: null`** e **`similarityContext: null`** verso `salesia-llm`, e il fallback locale (`generateSalesiaChatReply`) non effettua alcun fallback implicito su `selectedAccountId` (inclusi `pitch`/`script`/`email`/`battlecard` generici).
+   - **Account-Scoped Mode:** il contesto account (`selectedAccountId` + `similarityContext`) si attiva **esclusivamente** su:
+     - ingresso esplicito da `AccountDetail` tramite i bottoni 1-click **`Pre-Call Brief`** o **`Email Executive`**; oppure
+     - riferimento esplicito a un account o deittico contestuale nel messaggio (es. ragione sociale, *"questo account"*, *"scheda aperta"*, *"brief account selezionato"*) o `intent === "verbatim"` riferito a un account.
+   - **Disattivazione 1-Click:** quando il contesto account è attivo in UI, è sempre disattivabile in 1 click dalla pill **`Contesto: <Nome Account> ×`**, riportando immediatamente la sessione in modalità `Tutto il Portafoglio`.
+   - **Sicurezza Euristiche:** eventuali euristiche client in `salesia.ts` per distinguere contesto generico vs account-scoped devono usare matching testuale semplice o espressioni lineari prive di backtracking complesso (zero rischio ReDoS).
+3. **Subsetting Intelligente (`<= 20` Account):** per rispettare i limiti di payload/latenza su un portafoglio reale di **1.428+ account** (con cap lato server `accounts.slice(0, 25)` e `message <= 4000`), `selectSmartAccountsForLlm` in `salesia.ts` costruisce un **subset intelligente di massimo 20 account** (`<= 20`):
+   - **Account Selezionato (`selectedAccountId`):** incluso con priorità massima **solo** in `Account-Scoped Mode` (altrimenti `null`).
+   - **Account Menzionati nel Messaggio:** match testuale su `accountName` / token distintivi rispetto all'input del KAM.
+   - **Top Account Prioritari per Rilevanza:** ordinamento per priorità operativa (rinnovi `< 90g` / `< 180g`, ACV elevato, `isTop25`, trigger attivi) fino al tetto massimo di **20 account**.
+4. **Iniezione `similarityContext` & System Prompt (`salesia-llm`):**
+   - Solo in `Account-Scoped Mode` (quando `selectedAccountId` è attivo), il client calcola live `findSimilarAccounts(selectedAcc, allAccounts, 3)` e invia nel payload `similarityContext: { accountId, accountName, archetype, topMatches }` (con `targetAccountName`, `similarityPct`, `isSuccessModel`, `drivers`, `topDrivers`, `winningPlaybook`).
+   - In `Portfolio/Generic Mode` il client invia `similarityContext: null`.
+   - **Istruzione System Prompt (`salesia-llm`):** quando `similarityContext` è presente (`!== null`), Salesia spiega al KAM **l'archetipo strategico dell'account** e **il perché della similarità con gli account gemelli**, suggerendo leve concrete tratte dai `winningPlaybook` dei gemelli L1/L2 di successo. Quando `similarityContext` è `null`, Salesia non deve citare né forzare alcun account di scheda aperta.
 
 ---
 
@@ -36,7 +46,8 @@ Per rispettare i limiti di payload/latenza e massimizzare la qualità del contes
    - **Card Verbatim Editabile:** la UI mostra una card di riepilogo con `confidence` in cui il KAM può rifinire/modificare ogni campo estratto prima di confermare con 1 click `"Applica su Matrice"`.
 
 2. **`chat` (Chat Strategica / Q&A / Pre-Call Brief & Email Executive):**
-   - Risponde a domande di portafoglio, richieste di coaching, generazione di **Pre-Call Brief** o **Email Executive** (attivabili anche con bottoni 1-click da `AccountDetail`), formattando l'output con **formatter Markdown** dedicato.
+   - **Portfolio/Generic Mode (default):** quando nessun contesto account è attivo (`selectedAccountId: null`, `similarityContext: null`), risponde a domande di portafoglio, coaching o meta-domande su Salesia basandosi sull'intero portafoglio senza citare né agganciare l'ultima scheda `AccountDetail` visitata.
+   - **Account-Scoped Mode:** quando attivata dai bottoni 1-click **`Pre-Call Brief`** / **`Email Executive`** di `AccountDetail`, da riferimento esplicito/deittico nel messaggio o con Context Pill attiva, genera analisi, **Pre-Call Brief** ed **Email Executive** data-driven sull'account target usando `similarityContext` e **formatter Markdown** dedicato.
    - **Meta-domande esplicative & `chatHistory`:** per domande sul comportamento di Salesia o richieste di chiarimento (es. *"Come mai non hai generato un'evolutiva?"*), utilizza il contesto della conversazione (`chatHistory`) per fornire una risposta `assistant_reply` in italiano business chiaro e trasparente (spiegando come aprire un'evolutiva o invitando a descrivere il miglioramento), evitando qualsiasi gergo tecnico interno (prompt, regex, codici enum).
 
 3. **`support` (Segnalazione Bug / Richiesta Evolutiva):**
@@ -72,7 +83,8 @@ Per rispettare i limiti di payload/latenza e massimizzare la qualità del contes
 
 ## 5. Persistenza `salesia_interactions`, Telemetria Analytics & `Account Timeline`
 
-1. **Log Automatico su `salesia_interactions`:** ogni interazione Salesia (`verbatim`, `chat` o `support`, inclusa l'applicazione della patch su `need_centers`) viene registrata automaticamente su Supabase nella tabella `salesia_interactions` (`verbatim_text`, `detected_is_verbatim`, `encoded_patch`, `assistant_reply`, `account_id`, `need_center_id`, `confidence`, `applied`, `created_at`).
+1. **Log Automatico su `salesia_interactions` & Isolamento `Account Timeline`:** ogni interazione Salesia (`verbatim`, `chat` o `support`, inclusa l'applicazione della patch su `need_centers`) viene registrata automaticamente su Supabase nella tabella `salesia_interactions` (`verbatim_text`, `detected_is_verbatim`, `encoded_patch`, `assistant_reply`, `account_id`, `need_center_id`, `confidence`, `applied`, `created_at`).
+   - **Regola `account_id: null` in `Portfolio/Generic Mode` e `support`:** per chat generiche di portafoglio, meta-domande e segnalazioni `support` senza account target esplicito, `account_id` deve essere salvato obbligatoriamente come **`null`** (vietato il fallback cieco su `selectedAccountId`), evitando l'inquinamento cross-account della `Account Timeline` e di `recentInteractions`. `account_id` viene valorizzato solo per `intent === "verbatim"` o `chat` in `Account-Scoped Mode`, sempre validato contro la lista `accounts`.
 2. **Colonne di Telemetria Analytics (`003_support_tickets_analytics.sql`):**
    - `intent_type` (`text default 'chat'`): `'verbatim' | 'chat' | 'support'`.
    - `response_time_ms` (`int`): latenza end-to-end della risposta Salesia in millisecondi.

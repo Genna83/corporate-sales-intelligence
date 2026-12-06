@@ -118,6 +118,12 @@ const META_SALESIA_SUBJECT_REGEX =
 const ACTIONABLE_BUG_SYMPTOM_REGEX =
   /\b(?:non\s+riesco\s+a|errore|non\s+funziona|si\s+blocca|crash|anomalia|rotto)\b/i;
 
+const DEICTIC_ACCOUNT_REGEX =
+  /\b(?:questo\s+account|questo\s+cliente|questa\s+azienda|scheda\s+aperta|account\s+selezionato|cliente\s+selezionato|brief\s+account\s+selezionato|account\s+corrente)\b/i;
+
+const GENERIC_PORTFOLIO_REGEX =
+  /\b(?:portafoglio|top\s*3|priorit[àa]|chi\s+chiamare|scadut[eio]?|to-do|cross-?sell|whitespace|churn|competitor|sponsor|pivot)\b/i;
+
 export function isMetaSalesiaQuestion(text: string): boolean {
   const clean = (text || "").trim();
   if (!clean) return false;
@@ -132,6 +138,35 @@ export function isMetaSalesiaQuestion(text: string): boolean {
     return true;
   }
   return false;
+}
+
+export function resolveEffectiveAccountId(
+  text: string,
+  accounts: any[] = [],
+  selectedAccountId: string | null = null
+): string | null {
+  const clean = (text || "").trim();
+  if (!clean) return null;
+  if (isMetaSalesiaQuestion(clean) || detectSupportIntent(clean)) {
+    return null;
+  }
+
+  const explicitMatch = findMatchingAccount(clean, accounts, null, false);
+  if (explicitMatch.account) {
+    return explicitMatch.account.id;
+  }
+
+  if (selectedAccountId) {
+    if (DEICTIC_ACCOUNT_REGEX.test(clean)) {
+      return selectedAccountId;
+    }
+    if (GENERIC_PORTFOLIO_REGEX.test(clean)) {
+      return null;
+    }
+    return selectedAccountId;
+  }
+
+  return null;
 }
 
 export function detectSupportIntent(text: string): boolean {
@@ -776,12 +811,13 @@ export function generateSalesiaChatReply(
     return `Opportunità Cross-Sell & Whitespace (Pipeline totale ${formatCurrency(kpis.whitespacePipeline)}):\n${lines.join("\n")}`;
   }
 
-  // 4. Specific account brief if an account is named or selectedAccountId is referenced
+  // 4. Specific account brief if an account is named or explicitly referenced
+  const hasDeictic = DEICTIC_ACCOUNT_REGEX.test(lower);
   const namedMatch = findMatchingAccount(
     text,
     accounts,
-    /\b(questo|selezionato|corrente|brief)\b/i.test(lower) ? selectedAccountId : null,
-    /\b(questo|selezionato|corrente|brief)\b/i.test(lower)
+    hasDeictic ? selectedAccountId : null,
+    hasDeictic
   );
   if (namedMatch.account) {
     const acc = namedMatch.account;
@@ -852,15 +888,9 @@ export function generateSalesiaChatReply(
 
   // 8. Pitch / Email / Battlecard
   if (/\b(pitch|script|email|bozza|battlecard)\b/i.test(lower)) {
-    let matchedCluster = Object.keys(battlecards || {}).find((c) =>
+    const matchedCluster = Object.keys(battlecards || {}).find((c) =>
       lower.includes(c.toLowerCase().split(" ")[0])
     );
-    if (!matchedCluster && selectedAccountId) {
-      const selAcc = (accounts || []).find((a) => a.id === selectedAccountId);
-      if (selAcc && battlecards[selAcc.clusterAteco]) {
-        matchedCluster = selAcc.clusterAteco;
-      }
-    }
     if (matchedCluster && battlecards[matchedCluster]) {
       const bc = battlecards[matchedCluster];
       return `Pitch validato per ${matchedCluster} (Decisore: ${bc.decisoreTipico}):\n"${bc.scriptValidato}"`;
@@ -1098,11 +1128,13 @@ export async function processSalesiaMessage(
       Math.round((typeof performance !== "undefined" ? performance.now() : Date.now()) - t0)
     );
 
+  const effectiveAccountId = resolveEffectiveAccountId(text, accounts, selectedAccountId);
+
   try {
     const llmJson = await callSalesiaEdgeFunction(
       text,
       accounts,
-      selectedAccountId,
+      effectiveAccountId,
       battlecards,
       chatHistory,
       interactions
@@ -1139,6 +1171,7 @@ export async function processSalesiaMessage(
         engineUsed: modelUsed,
         fallbackUsed: false,
         intent: "support",
+        effectiveAccountId: null,
         extraction: null,
         ticketDraft,
         reply: llmJson.reply || llmJson.assistant_reply || buildSupportTicketReply(ticketDraft),
@@ -1203,6 +1236,7 @@ export async function processSalesiaMessage(
         engineUsed: modelUsed,
         fallbackUsed: false,
         intent: "verbatim",
+        effectiveAccountId: extraction.account_id,
         extraction,
         reply: llmJson.reply || llmJson.assistant_reply || buildNaturalVerbatimReply(extraction),
         telemetry: {
@@ -1221,12 +1255,13 @@ export async function processSalesiaMessage(
     const chatReply =
       llmJson?.intent === "chat" && (llmJson.reply || llmJson.assistant_reply)
         ? llmJson.reply || llmJson.assistant_reply
-        : generateSalesiaChatReply(text, accounts, battlecards, selectedAccountId, chatHistory);
+        : generateSalesiaChatReply(text, accounts, battlecards, effectiveAccountId, chatHistory);
 
     return {
       engineUsed: modelUsed,
       fallbackUsed: false,
       intent: "chat",
+      effectiveAccountId: isMetaQuestion ? null : effectiveAccountId,
       extraction: null,
       reply: chatReply,
       telemetry: {
@@ -1240,7 +1275,7 @@ export async function processSalesiaMessage(
     const localRes = runLocalSalesia(
       text,
       accounts,
-      selectedAccountId,
+      effectiveAccountId,
       battlecards,
       getElapsedMs(),
       chatHistory
@@ -1260,13 +1295,15 @@ function runLocalSalesia(
   responseTimeMs = 1,
   chatHistory = []
 ) {
-  const intent = classifySalesiaIntent(text, accounts, selectedAccountId);
+  const effectiveAccountId = resolveEffectiveAccountId(text, accounts, selectedAccountId);
+  const intent = classifySalesiaIntent(text, accounts, effectiveAccountId);
   if (intent === "support") {
     const ticketDraft = extractSupportTicket(text);
     return {
       engineUsed: "local",
       fallbackUsed: false,
       intent: "support",
+      effectiveAccountId: null,
       extraction: null,
       ticketDraft,
       reply: buildSupportTicketReply(ticketDraft),
@@ -1280,11 +1317,12 @@ function runLocalSalesia(
   }
 
   if (intent === "verbatim") {
-    const extraction = extractSalesiaUpdate(text, accounts, selectedAccountId);
+    const extraction = extractSalesiaUpdate(text, accounts, effectiveAccountId);
     return {
       engineUsed: "local",
       fallbackUsed: false,
       intent: "verbatim",
+      effectiveAccountId: extraction.account_id,
       extraction,
       reply: buildNaturalVerbatimReply(extraction),
       telemetry: {
@@ -1300,8 +1338,9 @@ function runLocalSalesia(
     engineUsed: "local",
     fallbackUsed: false,
     intent: "chat",
+    effectiveAccountId: isMetaSalesiaQuestion(text) ? null : effectiveAccountId,
     extraction: null,
-    reply: generateSalesiaChatReply(text, accounts, battlecards, selectedAccountId, chatHistory),
+    reply: generateSalesiaChatReply(text, accounts, battlecards, effectiveAccountId, chatHistory),
     telemetry: {
       intent_type: "chat",
       topic_tags: [],

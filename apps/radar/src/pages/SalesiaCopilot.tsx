@@ -35,12 +35,15 @@ import {
   Lightbulb,
   Clock,
   ShieldCheck,
-  MessageSquare
+  MessageSquare,
+  X
 } from "lucide-react";
 
 interface SalesiaCopilotProps {
   accounts: Account[];
   selectedAccountId: string;
+  initialAccountContextId?: string | null;
+  onClearAccountContext?: () => void;
   interactions?: any[];
   initialPrompt?: string | null;
   onConsumeInitialPrompt?: () => void;
@@ -185,7 +188,9 @@ const FormattedMessage: React.FC<{ text: string }> = ({ text }) => {
 
 export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   accounts,
-  selectedAccountId,
+  selectedAccountId: _selectedAccountId,
+  initialAccountContextId = null,
+  onClearAccountContext,
   interactions = [],
   initialPrompt,
   onConsumeInitialPrompt,
@@ -195,6 +200,9 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   onOpenAccount,
   onNotify
 }) => {
+  const [salesiaAccountContextId, setSalesiaAccountContextId] = useState<string | null>(
+    initialAccountContextId ?? null
+  );
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const [applyingId, setApplyingId] = useState<string | null>(null);
@@ -213,6 +221,19 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
   const recognitionRef = useRef<any>(null);
   const baseInputRef = useRef<string>("");
   const consumedPromptRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setSalesiaAccountContextId(initialAccountContextId ?? null);
+  }, [initialAccountContextId]);
+
+  const contextAccount = salesiaAccountContextId
+    ? accounts.find((a) => a.id === salesiaAccountContextId) || null
+    : null;
+
+  const handleClearContext = () => {
+    setSalesiaAccountContextId(null);
+    onClearAccountContext?.();
+  };
 
   const SpeechRecognitionAPI =
     typeof window !== "undefined"
@@ -401,7 +422,7 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
       const res: any = await processSalesiaMessage(
         q,
         accounts,
-        selectedAccountId,
+        salesiaAccountContextId,
         BATTLECARDS,
         chatHistory,
         interactions
@@ -466,12 +487,18 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
       ]);
 
       const telemetry = res?.telemetry || {};
+      const resolvedAccountId =
+        res?.intent === "support"
+          ? null
+          : res?.intent === "verbatim"
+            ? extraction?.account_id || null
+            : res?.effectiveAccountId ?? null;
       const interactionPayload = {
         verbatim_text: q,
         detected_is_verbatim: Boolean(extraction),
         encoded_patch: extraction || (createdTicket ? { ticket_code: createdTicket.ticketCode } : {}),
         assistant_reply: replyText,
-        account_id: extraction?.account_id || selectedAccountId || null,
+        account_id: resolvedAccountId,
         need_center_id: extraction?.need_center_id || null,
         confidence: extraction?.confidence ?? 1,
         applied: false,
@@ -639,6 +666,26 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
           </button>
         </div>
       </div>
+
+      {activeTab === "chat" && contextAccount && (
+        <div className="px-3.5 sm:px-5 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-sky-50/70 dark:bg-sky-950/30 flex items-center justify-between gap-2 shrink-0 min-w-0">
+          <div className="inline-flex items-center gap-1.5 min-w-0 max-w-full rounded-full bg-white dark:bg-slate-900 border border-sky-200 dark:border-sky-800/70 px-2.5 py-0.5 text-[11px] font-semibold text-sky-800 dark:text-sky-300 shadow-sm">
+            <span className="truncate">Contesto: {contextAccount.accountName}</span>
+            <button
+              type="button"
+              onClick={handleClearContext}
+              aria-label="Disattiva contesto account e torna a Tutto il Portafoglio"
+              title="Torna a Tutto il Portafoglio"
+              className="p-0.5 -mr-1 rounded-full text-sky-600 hover:text-sky-900 dark:text-sky-400 dark:hover:text-white hover:bg-sky-100 dark:hover:bg-sky-900/60 transition-colors shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          <span className="text-[10px] text-slate-500 dark:text-slate-400 hidden sm:inline shrink-0">
+            1 click per tornare a Tutto il Portafoglio
+          </span>
+        </div>
+      )}
 
       {activeTab === "chat" ? (
         <>
@@ -941,7 +988,9 @@ export const SalesiaCopilot: React.FC<SalesiaCopilotProps> = ({
       {/* Suggested Prompts Horizontal Strip + Input Bar */}
       <div className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shrink-0">
         <div className="px-3 sm:px-4 pt-2.5 pb-1 flex gap-2 overflow-x-auto no-scrollbar">
-          {SUGGESTED_PROMPTS.map((prompt) => (
+          {SUGGESTED_PROMPTS.filter(
+            (prompt) => prompt !== "Brief account selezionato" || Boolean(contextAccount)
+          ).map((prompt) => (
             <button
               key={prompt}
               type="button"

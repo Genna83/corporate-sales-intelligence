@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { TabId } from "./Sidebar";
 import { Account } from "../../types/domain";
-import { formatCurrency } from "../../engine/constants";
+import { formatCurrency, matchesAccountSearch } from "../../engine/constants";
 
 interface HeaderProps {
   activeTab: TabId;
@@ -68,13 +68,7 @@ export const Header: React.FC<HeaderProps> = ({
   const autocompleteMatches =
     searchFocused && trimmedQuery.length >= 2
       ? accounts
-          .filter(
-            (a) =>
-              a.accountName.toLowerCase().includes(trimmedQuery) ||
-              (a.piva || "").toLowerCase().includes(trimmedQuery) ||
-              (a.citta || "").toLowerCase().includes(trimmedQuery) ||
-              (a.businessInfo?.gruppo || "").toLowerCase().includes(trimmedQuery)
-          )
+          .filter((a) => matchesAccountSearch(a, trimmedQuery))
           .slice(0, 8)
       : [];
 
@@ -163,6 +157,7 @@ export const Header: React.FC<HeaderProps> = ({
                   onMouseDown={(e) => {
                     e.preventDefault();
                     onSelectAccountFromSearch(acc.id);
+                    onSearchQueryChange("");
                     setSearchFocused(false);
                   }}
                   className="w-full text-left px-3 py-2.5 hover:bg-sky-50 dark:hover:bg-sky-950/50 transition-colors flex items-center justify-between gap-2"

@@ -11,6 +11,7 @@ import { OpportunityRadar } from "./pages/OpportunityRadar";
 import { SalesiaCopilot } from "./pages/SalesiaCopilot";
 import { BattlecardsView } from "./pages/BattlecardsView";
 import { computeTodoList } from "./engine/kpi";
+import { matchesAccountSearch } from "./engine/constants";
 import { AccountModal } from "./components/modals/AccountModal";
 import { ToastContainer, ToastItem } from "./components/common/ToastContainer";
 import { LoginScreen } from "./components/auth/LoginScreen";
@@ -49,6 +50,7 @@ export const App: React.FC = () => {
   const [selectedAccountId, setSelectedAccountId] = useState<string>(
     accounts[0]?.id || "acc_1"
   );
+  const [salesiaAccountContextId, setSalesiaAccountContextId] = useState<string | null>(null);
   const [salesiaInitialPrompt, setSalesiaInitialPrompt] = useState<string | null>(null);
   const [isNewAccountOpen, setIsNewAccountOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
@@ -61,6 +63,7 @@ export const App: React.FC = () => {
     setKamFilter("ALL");
     setSearchQuery("");
     setSelectedAccountId("acc_1");
+    setSalesiaAccountContextId(null);
     setIsMobileMenuOpen(false);
   }, []);
 
@@ -91,19 +94,9 @@ export const App: React.FC = () => {
   }, [accounts]);
 
   const filteredAccounts = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
     return accounts.filter((a) => {
       if (kamFilter !== "ALL" && a.kamOwner !== kamFilter) return false;
-      if (!q) return true;
-      return (
-        a.accountName.toLowerCase().includes(q) ||
-        (a.piva && a.piva.toLowerCase().includes(q)) ||
-        (a.citta && a.citta.toLowerCase().includes(q)) ||
-        (a.clusterAteco && a.clusterAteco.toLowerCase().includes(q)) ||
-        (a.businessInfo?.atecoDesc && a.businessInfo.atecoDesc.toLowerCase().includes(q)) ||
-        (a.businessInfo?.gruppo && a.businessInfo.gruppo.toLowerCase().includes(q)) ||
-        (a.businessInfo?.provincia && a.businessInfo.provincia.toLowerCase().includes(q))
-      );
+      return matchesAccountSearch(a, searchQuery);
     });
   }, [accounts, kamFilter, searchQuery]);
 
@@ -115,13 +108,27 @@ export const App: React.FC = () => {
     [filteredAccounts]
   );
 
+  const handleSelectTab = (tab: TabId) => {
+    if (tab === "salesia") {
+      setSalesiaAccountContextId(null);
+    }
+    setActiveTab(tab);
+  };
+
   const handleSelectAccount = (id: string) => {
     setSelectedAccountId(id);
     setActiveTab("account");
   };
 
+  const handleSelectAccountFromSearch = (id: string) => {
+    setSelectedAccountId(id);
+    setSearchQuery("");
+    setActiveTab("account");
+  };
+
   const handleQuickSalesiaPrompt = (accountId: string, prompt: string) => {
     setSelectedAccountId(accountId);
+    setSalesiaAccountContextId(accountId);
     setSalesiaInitialPrompt(prompt);
     setActiveTab("salesia");
   };
@@ -196,7 +203,7 @@ export const App: React.FC = () => {
     >
       <Sidebar
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         onOpenNewAccount={() => setIsNewAccountOpen(true)}
         accountCount={filteredAccounts.length}
         accounts={filteredAccounts}
@@ -221,7 +228,7 @@ export const App: React.FC = () => {
           searchQuery={searchQuery}
           onSearchQueryChange={setSearchQuery}
           accounts={accounts}
-          onSelectAccountFromSearch={handleSelectAccount}
+          onSelectAccountFromSearch={handleSelectAccountFromSearch}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           onLogout={handleLogout}
         />
@@ -253,8 +260,10 @@ export const App: React.FC = () => {
           )}
           {activeTab === "salesia" && (
             <SalesiaCopilot
-              accounts={filteredAccounts}
+              accounts={accounts}
               selectedAccountId={selectedAccountId}
+              initialAccountContextId={salesiaAccountContextId}
+              onClearAccountContext={() => setSalesiaAccountContextId(null)}
               interactions={interactions}
               initialPrompt={salesiaInitialPrompt}
               onConsumeInitialPrompt={() => setSalesiaInitialPrompt(null)}
@@ -271,7 +280,7 @@ export const App: React.FC = () => {
 
       <BottomNav
         activeTab={activeTab}
-        onSelectTab={setActiveTab}
+        onSelectTab={handleSelectTab}
         accountCount={filteredAccounts.length}
         radarCount={radarOpenCount}
       />

@@ -1,12 +1,10 @@
-import React, { useMemo, useState } from "react";
+import React, { useMemo } from "react";
 import {
   FileText,
   Mail,
   Clock,
   CheckCircle2,
   MessageSquare,
-  Search,
-  X,
   ShieldCheck,
   TrendingUp,
   BarChart3,
@@ -112,32 +110,15 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
   interactions = [],
   onQuickSalesiaPrompt
 }) => {
-  const [localSearch, setLocalSearch] = useState("");
   const account = accounts.find((a) => a.id === selectedAccountId) || accounts[0];
 
-  const localFilteredAccounts = useMemo(() => {
-    const q = localSearch.trim().toLowerCase();
-    if (!q) return accounts;
-    return accounts.filter((a) => {
-      return (
-        a.accountName.toLowerCase().includes(q) ||
-        (a.piva && a.piva.toLowerCase().includes(q)) ||
-        (a.citta && a.citta.toLowerCase().includes(q)) ||
-        a.kamOwner.toLowerCase().includes(q) ||
-        (a.businessInfo?.gruppo && a.businessInfo.gruppo.toLowerCase().includes(q)) ||
-        (a.businessInfo?.provincia && a.businessInfo.provincia.toLowerCase().includes(q)) ||
-        (a.businessInfo?.atecoDesc && a.businessInfo.atecoDesc.toLowerCase().includes(q))
-      );
-    });
-  }, [accounts, localSearch]);
-
   const visibleAccountList = useMemo(() => {
-    const slice = localFilteredAccounts.slice(0, MAX_VISIBLE_ACCOUNTS);
+    const slice = accounts.slice(0, MAX_VISIBLE_ACCOUNTS);
     if (account && !slice.some((a) => a.id === account.id)) {
       return [account, ...slice.slice(0, MAX_VISIBLE_ACCOUNTS - 1)];
     }
     return slice;
-  }, [localFilteredAccounts, account]);
+  }, [accounts, account]);
 
   const similarityBundle = useMemo(
     () => (account ? findSimilarAccounts(account, accounts, 4) : null),
@@ -191,36 +172,15 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
     <div className="flex flex-col lg:flex-row gap-4 sm:gap-6 items-start">
       {/* Desktop Split-View Account List */}
       <aside className="hidden lg:flex lg:w-72 shrink-0 flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-sm overflow-hidden no-print">
-        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800 space-y-2">
+        <div className="px-4 py-3 border-b border-slate-200 dark:border-slate-800">
           <div className="flex items-center justify-between">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Account ({localFilteredAccounts.length.toLocaleString("it-IT")})
+              Account ({accounts.length.toLocaleString("it-IT")})
             </h3>
-            {localFilteredAccounts.length > MAX_VISIBLE_ACCOUNTS && (
+            {accounts.length > MAX_VISIBLE_ACCOUNTS && (
               <span className="text-[10px] text-slate-400 dark:text-slate-500">
                 Top {visibleAccountList.length}
               </span>
-            )}
-          </div>
-          <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              type="text"
-              value={localSearch}
-              onChange={(e) => setLocalSearch(e.target.value)}
-              placeholder="Filtra lista..."
-              aria-label="Filtra lista account"
-              className="w-full pl-8 pr-7 py-1.5 text-xs rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
-            />
-            {localSearch && (
-              <button
-                type="button"
-                onClick={() => setLocalSearch("")}
-                aria-label="Cancella filtro lista"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
             )}
           </div>
         </div>
@@ -278,34 +238,12 @@ export const AccountDetail: React.FC<AccountDetailProps> = ({
         <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 shadow-sm space-y-4">
           {/* Mobile Selector (< lg) */}
           <div className="lg:hidden space-y-2.5">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                type="text"
-                value={localSearch}
-                onChange={(e) => setLocalSearch(e.target.value)}
-                placeholder="Cerca nella lista account..."
-                aria-label="Cerca nella lista account"
-                className="w-full min-h-[40px] pl-8 pr-8 text-xs rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500/40"
-              />
-              {localSearch && (
-                <button
-                  type="button"
-                  onClick={() => setLocalSearch("")}
-                  aria-label="Cancella filtro lista"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              )}
-            </div>
-
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                  Seleziona Account ({localFilteredAccounts.length.toLocaleString("it-IT")})
+                  Seleziona Account ({accounts.length.toLocaleString("it-IT")})
                 </label>
-                {localFilteredAccounts.length > MAX_VISIBLE_ACCOUNTS && (
+                {accounts.length > MAX_VISIBLE_ACCOUNTS && (
                   <span className="text-[10px] text-slate-400">
                     Mostrati {visibleAccountList.length}
                   </span>

@@ -112,3 +112,20 @@ export function escapeHtml(str) {
     .replace(/"/g, "&quot;")
     .replace(/'/g, "&#39;");
 }
+
+export function matchesAccountSearch(account: any, query: string): boolean {
+  const q = (query || "").trim().toLowerCase();
+  if (!q) return true;
+  if (!account) return false;
+  return (
+    (account.accountName || "").toLowerCase().includes(q) ||
+    (account.piva || "").toLowerCase().includes(q) ||
+    (account.citta || "").toLowerCase().includes(q) ||
+    (account.businessInfo?.provincia || "").toLowerCase().includes(q) ||
+    (account.clusterAteco || "").toLowerCase().includes(q) ||
+    (account.businessInfo?.atecoDesc || "").toLowerCase().includes(q) ||
+    (account.businessInfo?.gruppo || "").toLowerCase().includes(q) ||
+    (account.kamOwner || "").toLowerCase().includes(q)
+  );
+}
+

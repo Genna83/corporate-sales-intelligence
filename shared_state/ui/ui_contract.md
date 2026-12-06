@@ -1,4 +1,4 @@
-# UI/UX Contract — SSOT (`v2.0.0`)
+# UI/UX Contract — SSOT (`v2.1.0`)
 
 **App Target:** Corporate Account Intelligence & Whitespace Radar (`v3.0`)  
 **Fonti:** `docs/SPECIFICHE_FUNZIONALI.md` e `shared_state/00_MASTER_SPEC.md` (`v2.0.0`)
@@ -41,7 +41,7 @@ Struttura responsive con `min-h-[100dvh]`, zero overflow orizzontale e touch tar
    - **Area Utility:** badge stato sync **Supabase Master**, pulsante **Nuovo Account**, **Toggle Tema Chiaro/Scuro**, **Ripristina Dati**.
 3. **`Header` (`#global-filter-bar`, sticky top, `no-print`):**
    - **Mobile:** pulsante hamburger (`Menu`), titolo vista attiva, filtro KAM sintetico, toggle pannello strumenti mobile.
-   - **Global Search Bar:** ricerca live su `accountName`, `piva`, `citta`, `settore` con pulsante clear (`X`).
+   - **Global Search Bar Unificata & Autocomplete:** unica barra di ricerca dell'app (su `accountName`, `piva`, `citta`, `clusterAteco`, `atecoDesc`, `gruppo`, `provincia` tramite helper centralizzato `matchesAccountSearch`, matching testuale semplice senza `new RegExp(userInput)` né `dangerouslySetInnerHTML`) con pulsante clear (`X`). Il dropdown autocomplete consente il **salto diretto ad `AccountDetail`** con 1 click/tap **senza intrappolare `AccountDetail` su 1 solo record filtrato** (disaccoppiamento del filtro di salto rispetto all'elenco di navigazione). Il filtro `searchQuery` agisce su `ExecutiveDashboard`, `OpportunityRadar`, `Sidebar` e `BottomNav`, ma **non** restringe mai il portafoglio completo passato a `SalesiaCopilot`.
    - **Filtri & Azioni:** selettore `Filtro KAM`, **Salva Snapshot**, **Esporta JSON**, **Importa JSON**, **Toggle Tema**, **Stampa / Salva PDF** (`window.print()`).
 
 ---
@@ -54,10 +54,10 @@ Struttura responsive con `min-h-[100dvh]`, zero overflow orizzontale e touch tar
 - **Tabella Portafoglio Top Account:** **cap performance `Top 50`** (`PORTFOLIO_DISPLAY_LIMIT = 50`) con messaggio guida all'uso della ricerca globale per filtrare i 1.428+ account.
 
 ### 3.2 `AccountDetail` (Scheda Account & Matrice 6 Centri di Bisogno)
-- **Selettore Account:** filtraggio locale/globale con **cap performance `Top 80`** (`MAX_VISIBLE_ACCOUNTS = 80`).
+- **Selettore Account:** rimozione della barra di ricerca locale duplicata su Mobile (`< lg`) e Desktop (`aside`), evitando doppie barre concorrenti con l'`Header`; mantenimento del selettore rapido su **`Top 80`** (`MAX_VISIBLE_ACCOUNTS = 80`) alimentato dal portafoglio senza intrappolamento su un solo record dopo il salto da autocomplete `Header`.
 - **Header Account & Azioni 1-Click:** Ragione Sociale, P.IVA (`JetBrains Mono`), Cluster ATECO, città, dipendenti, KAM, 4 metriche (`Fatturato`, `ACV Attuale`, `Share of Wallet %`, `Scadenza Contratto`) e due bottoni 1-click:
-  - **Pre-Call Brief** (apre `SalesiaCopilot` con prompt precompilato sull'account)
-  - **Email Executive** (apre `SalesiaCopilot` con generazione bozza email executive data-driven)
+  - **Pre-Call Brief** (apre `SalesiaCopilot` in `Account-Scoped Mode` con prompt precompilato sull'account)
+  - **Email Executive** (apre `SalesiaCopilot` in `Account-Scoped Mode` con generazione bozza email executive data-driven)
 - **Pannello `Business Information` (collassabile/espandibile):** espone indicatori economico-finanziari e di rischio da dataset reale (`CGS`, `EBITDA`, `PFN`, `DSCR`, `PFN/EBITDA`, `Patrimonio Netto`, `Innovation Score`, `ESGP Score`, `Eventi Negativi`, `Gruppo`, `Titolare Effettivo`, `ATECO`).
 - **Box `AI Strategic Advisor`:** raccomandazioni generate sincronicamente da `generateStrategicAdvisorPoints(account)`.
 - **Card `Archetipo Strategico & Account Gemelli ("Perché è simile")`:**
@@ -67,7 +67,7 @@ Struttura responsive con `min-h-[100dvh]`, zero overflow orizzontale e touch tar
 - **Matrice 6 Centri di Bisogno (Responsive Dual-Mode):**
   - **Smartphone (`< md`):** **Card Mobile** verticali dedicate per ciascuno dei 6 Centri di Bisogno, con badge trigger, selettori full-width (`min-h-[44px]`), validazione `"Chi ha detto no?"` e badge diagnosi.
   - **Desktop (`md+`):** tabella interattiva completa a 10 colonne.
-- **`Account Timeline` (`Timeline & Note dal Campo`):** cronologia filtrata per `account_id` delle interazioni registrate in `salesia_interactions` (data/ora, badge `Verbatim`/`Chat`, testo nota e risposta Salesia).
+- **`Account Timeline` (`Timeline & Note dal Campo`):** cronologia filtrata per `account_id` delle interazioni registrate in `salesia_interactions` (data/ora, badge `Verbatim`/`Chat`, testo nota e risposta Salesia; esclude chat generiche e ticket `support` senza account target).
 
 ### 3.3 `OpportunityRadar` (4 Quadranti & To-Do List)
 - **4 Quadranti Azionabili:** `1. Difesa / Churn Risk`, `2. Upsell Veloce`, `3. Warm Cross-Sell`, `4. Competitor Switch` con badge urgenza `daysToRenewal` e pulsante di salto diretto all'account.
@@ -76,6 +76,8 @@ Struttura responsive con `min-h-[100dvh]`, zero overflow orizzontale e touch tar
 
 ### 3.4 `SalesiaCopilot` (Assistente AI & Voice Verbatim)
 - **Zero Impostazioni LLM in UI:** nessuna API key, nessun selettore provider o pannello tecnico esposto all'utente.
+- **Modalità Portafoglio (default) & Full Portfolio Scope:** aprendo `Salesia AI` da `Sidebar`/`BottomNav`, il contesto parte disaccoppiato (`Tutto il Portafoglio`, nessun account agganciato implicitamente). `SalesiaCopilot` riceve sempre il portafoglio completo (`accounts`), mai ristretto da `searchQuery` dell'`Header`.
+- **Context Pill Compatta (`Contesto: <Account> ×`) & Chip Contestuale:** quando un account è agganciato (es. ingresso da `AccountDetail` via `Pre-Call Brief` / `Email Executive` o riferimento esplicito), mostra sotto l'header una pill compatta `Contesto: <Nome Account> ×` con disattivazione in 1 click per tornare a `Tutto il Portafoglio` (zero overflow orizzontale su `390x844`, rendering JSX standard senza `dangerouslySetInnerHTML`). Il chip rapido `"Brief account selezionato"` è visibile **solo** quando il contesto account è attivo.
 - **Voice Verbatim (`it-IT`):** pulsante microfono integrato basato su Web Speech API (`SpeechRecognition` / `webkitSpeechRecognition`, `lang = "it-IT"`) per dettare note dal campo direttamente nell'input bar.
 - **Card Verbatim Editabile:** quando `detected_is_verbatim === true`, mostra una card compatta con campi modificabili manualmente prima della conferma (`account`, `needCenter`, `ancoraggio`, `qualitaPivot`, `statoNeed`, `presidioAttuale`, `barrieraLeva`, `tipoMossa`, `prossimaAzione`, `dataScadenzaAzione`), badge `Confidence %` e pulsante `"Applica su Matrice"`.
 - **Formatter Markdown:** rendering pulito di grassetti, elenchi puntati, intestazioni e separatori nelle risposte strategiche di Salesia.
