@@ -90,4 +90,13 @@ Per rispettare i limiti di payload/latenza e massimizzare la qualità del contes
    - `in_progress` → `resolved` | `wont_fix`
    - `resolved` / `wont_fix` → stati terminali (`[]`, salvo eventuale riapertura controllata verso `open` se prevista lato client).
    - Ogni transizione aggiorna `status`, `updated_at` (e opzionalmente `l2_feedback`, `resolution_action`) su `support_tickets` e registra un evento immutabile su `support_ticket_events`.
+3. **Accesso Triage Read-Only per Gate Preventivo (`gate-tickets-read` Edge Function):**
+   - **Motivazione Architetturale & Security:** poiché il repository GitHub è **pubblico** (`PUBLIC`), l'esecuzione di query `SELECT` tramite GitHub Action (`workflow_dispatch`) esporrebbe i payload dei ticket nei log `stdout` pubblici o negli artifact (oltre a usare `SUPABASE_ACCESS_TOKEN` con privilegi DDL completi). La lettura per il Coordinator avviene quindi esclusivamente tramite la Edge Function dedicata `supabase/functions/gate-tickets-read/index.ts` (deployata con `--no-verify-jwt` isolato in `.github/workflows/deploy-supabase.yml`, mantenendo `salesia-llm` con verifica JWT gateway attiva).
+   - **Invariante RLS:** la RLS `admin`-only (`supabase/migrations/005_admin_only_rls.sql`) su `support_tickets` e `support_ticket_events` resta invariata; `anon` non ha alcun accesso.
+   - **Contratto HTTP & Hardening:**
+     - Metodo: solo `GET` (`OPTIONS` per CORS su `ALLOWED_ORIGINS`; `405` su altri metodi), header `Cache-Control: no-store`.
+     - Autenticazione fail-closed (via header, mai query string): **o** `x-gate-token` confrontato in constant-time (SHA-256) con `GATE_TICKETS_TOKEN` (min 32 caratteri, `503` se assente/corto), **oppure** `Authorization: Bearer <jwt>` con `app_metadata.role === "admin"`.
+     - Query param opzionali: `status` (allowlist `open,triaged,in_progress,resolved,wont_fix`, default `open,triaged`) e `limit` (`1..100`, default `50`).
+     - Esecuzione server-side tramite `SUPABASE_SERVICE_ROLE_KEY` limitata a `SELECT` con colonne esplicite su `support_tickets` e `support_ticket_events` (solo per i `ticket_id` restituiti).
+   - **Provisioning Secret:** impostare `GATE_TICKETS_TOKEN` nei Supabase Secrets (`supabase secrets set GATE_TICKETS_TOKEN=<random-32+-chars> --project-ref joozsepyztpjmibwgyyb`), mai nel repository o nei log CI.
 

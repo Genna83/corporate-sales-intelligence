@@ -26,3 +26,9 @@ jobs:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
         run: |
           npx --yes supabase functions deploy salesia-llm --project-ref joozsepyztpjmibwgyyb --yes
+
+      - name: Deploy gate-tickets-read Edge Function (custom header / admin JWT auth)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          npx --yes supabase functions deploy gate-tickets-read --project-ref joozsepyztpjmibwgyyb --no-verify-jwt --yes
